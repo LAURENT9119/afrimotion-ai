@@ -1,7 +1,79 @@
-import { getImage } from './images';
-import { apply, type Mat } from './math2d';
+import { drawMeshGL } from './glmesh';
+import { evaluateTrack } from './interpolate';
+import { getAlphaSampler, getImage } from './images';
+import { apply, invert, multiply, type Mat } from './math2d';
+import { buildMesh, skinVertices, type Mesh } from './mesh';
 import { boneLength, computePose, layerTransform } from './rig';
-import type { Project } from './types';
+import type { Bone, Layer, Project } from './types';
+
+const meshCache = new WeakMap<Bone[], Map<string, Mesh>>();
+
+/** Dessin affiché par un calque à une image donnée (dessins de remplacement). */
+export function assetIdAt(layer: Layer, frame: number | null): string {
+  if (frame === null || !layer.drawings?.length || !layer.drawingKeys?.length) return layer.assetId;
+  // avant la première clé, on montre le dessin de base
+  if (frame < layer.drawingKeys[0].frame) return layer.assetId;
+  const idx = Math.round(evaluateTrack(layer.drawingKeys, frame));
+  return layer.drawings[idx] ?? layer.assetId;
+}
+
+export function meshFor(project: Project, layer: Layer, assetId = layer.assetId): Mesh | null {
+  const asset = project.assets[assetId];
+  const ids = (layer.meshBones?.length ? layer.meshBones : layer.boneId ? [layer.boneId] : []).filter((id) =>
+    project.bones.some((b) => b.id === id),
+  );
+  if (!asset || !ids.length) return null;
+  let byLayer = meshCache.get(project.bones);
+  if (!byLayer) meshCache.set(project.bones, (byLayer = new Map()));
+  const key = `${layer.id}|${asset.id}|${layer.x}|${layer.y}|${ids.join(',')}`;
+  let mesh = byLayer.get(key);
+  if (!mesh) {
+    const alpha = getAlphaSampler(asset);
+    if (!alpha) return null;
+    mesh = buildMesh(asset.width, asset.height, layer.x, layer.y, ids.map((id) => project.bones.find((b) => b.id === id)!), alpha);
+    byLayer.set(key, mesh);
+  }
+  return mesh;
+}
+
+/** Dessine une image déformée triangle par triangle (affine par triangle). */
+function drawMesh(ctx: CanvasRenderingContext2D, img: CanvasImageSource, mesh: Mesh, world: Float32Array, iw: number, ih: number) {
+  const t = ctx.getTransform();
+  const px = 0.6 / (Math.hypot(t.a, t.b) || 1); // recouvrement pour masquer les jointures
+  const { verts, tris } = mesh;
+  for (let i = 0; i < tris.length; i += 3) {
+    const a = tris[i] * 2;
+    const b = tris[i + 1] * 2;
+    const c = tris[i + 2] * 2;
+    const u0 = verts[a], v0 = verts[a + 1], u1 = verts[b], v1 = verts[b + 1], u2 = verts[c], v2 = verts[c + 1];
+    const x0 = world[a], y0 = world[a + 1], x1 = world[b], y1 = world[b + 1], x2 = world[c], y2 = world[c + 1];
+    const S: Mat = [u1 - u0, v1 - v0, u2 - u0, v2 - v0, u0, v0];
+    const D: Mat = [x1 - x0, y1 - y0, x2 - x0, y2 - y0, x0, y0];
+    const M = multiply(D, invert(S));
+    const cx = (x0 + x1 + x2) / 3;
+    const cy = (y0 + y1 + y2) / 3;
+    const grow = (x: number, y: number): [number, number] => {
+      const dx = x - cx;
+      const dy = y - cy;
+      const l = Math.hypot(dx, dy) || 1;
+      return [x + (dx / l) * px, y + (dy / l) * px];
+    };
+    ctx.save();
+    ctx.beginPath();
+    ctx.moveTo(...grow(x0, y0));
+    ctx.lineTo(...grow(x1, y1));
+    ctx.lineTo(...grow(x2, y2));
+    ctx.closePath();
+    ctx.clip();
+    ctx.transform(...M);
+    const sx = Math.max(0, Math.floor(Math.min(u0, u1, u2)) - 1);
+    const sy = Math.max(0, Math.floor(Math.min(v0, v1, v2)) - 1);
+    const sw = Math.min(iw, Math.ceil(Math.max(u0, u1, u2)) + 1) - sx;
+    const sh = Math.min(ih, Math.ceil(Math.max(v0, v1, v2)) + 1) - sy;
+    if (sw > 0 && sh > 0) ctx.drawImage(img, sx, sy, sw, sh, sx, sy, sw, sh);
+    ctx.restore();
+  }
+}
 
 export interface RenderOptions {
   /** null = pose de repos (mode rig). */
@@ -13,20 +85,74 @@ export interface RenderOptions {
   view?: Mat;
   drawBackground?: boolean;
   onionFrames?: number[];
+  /** Applique le flou de mouvement réglé dans le projet (export et lecture). */
+  motionBlur?: boolean;
 }
 
 export function drawLayers(ctx: CanvasRenderingContext2D, project: Project, frame: number | null, alpha = 1) {
   const pose = computePose(project, frame);
   for (const layer of project.layers) {
     if (!layer.visible) continue;
-    const asset = project.assets[layer.assetId];
+    const asset = project.assets[assetIdAt(layer, frame)];
     const img = asset && getImage(asset);
     if (!img) continue;
+    if (layer.deform === 'mesh') {
+      const mesh = meshFor(project, layer, asset.id);
+      if (mesh) {
+        const world = skinVertices(mesh, layer.x, layer.y, project, pose);
+        if (!drawMeshGL(ctx, img, mesh, world, asset.width, asset.height, alpha)) {
+          // repli sans WebGL : triangles en Canvas 2D
+          ctx.save();
+          ctx.globalAlpha = alpha;
+          drawMesh(ctx, img, mesh, world, asset.width, asset.height);
+          ctx.restore();
+        }
+        continue;
+      }
+    }
     const m = layerTransform(project, layer.id, pose);
     ctx.save();
     ctx.globalAlpha = alpha;
     ctx.transform(...m);
     ctx.drawImage(img, 0, 0);
+    ctx.restore();
+  }
+  return pose;
+}
+
+const BLUR_SAMPLES = 12;
+let blurCanvas: HTMLCanvasElement | null = null;
+
+/**
+ * Flou de mouvement : moyenne de plusieurs instants entre l'image précédente et l'image courante.
+ * Les parties immobiles restent nettes ; seuls les gestes rapides laissent une traînée.
+ */
+function drawBlurred(ctx: CanvasRenderingContext2D, project: Project, frame: number, shutter: number) {
+  blurCanvas ??= document.createElement('canvas');
+  const c = blurCanvas;
+  if (c.width !== ctx.canvas.width || c.height !== ctx.canvas.height) {
+    c.width = ctx.canvas.width;
+    c.height = ctx.canvas.height;
+  }
+  const bctx = c.getContext('2d')!;
+  // fond actuel (couleur ou transparence) copié pour que chaque échantillon soit complet
+  const base = document.createElement('canvas');
+  base.width = c.width;
+  base.height = c.height;
+  base.getContext('2d')!.drawImage(ctx.canvas, 0, 0);
+  const t = ctx.getTransform();
+  let pose = computePose(project, frame);
+  for (let i = 0; i < BLUR_SAMPLES; i++) {
+    const f = Math.max(0, frame - shutter * (1 - i / (BLUR_SAMPLES - 1)));
+    bctx.setTransform(1, 0, 0, 1, 0, 0);
+    bctx.clearRect(0, 0, c.width, c.height);
+    bctx.drawImage(base, 0, 0);
+    bctx.setTransform(t);
+    pose = drawLayers(bctx, project, f);
+    ctx.save();
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.globalAlpha = 1 / (i + 1);
+    ctx.drawImage(c, 0, 0);
     ctx.restore();
   }
   return pose;
@@ -41,7 +167,8 @@ export function renderScene(ctx: CanvasRenderingContext2D, project: Project, opt
     ctx.fillRect(0, 0, width, height);
   }
   for (const f of opts.onionFrames ?? []) drawLayers(ctx, project, f, 0.2);
-  const pose = drawLayers(ctx, project, opts.frame);
+  const shutter = opts.motionBlur ? project.settings.motionBlur ?? 0 : 0;
+  const pose = shutter > 0 && opts.frame !== null ? drawBlurred(ctx, project, opts.frame, shutter) : drawLayers(ctx, project, opts.frame);
 
   if (opts.selectedLayerId) {
     const layer = project.layers.find((l) => l.id === opts.selectedLayerId);

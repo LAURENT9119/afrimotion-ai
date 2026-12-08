@@ -64,3 +64,27 @@ export async function readImageFile(file: File, id: string): Promise<Asset> {
     origin: 'import',
   };
 }
+
+/** Lecture de l'opacité des pixels d'une image (mise en cache). */
+const alphaCache = new Map<string, { data: Uint8ClampedArray; w: number; h: number }>();
+export function getAlphaSampler(asset: Asset): ((x: number, y: number) => number) | null {
+  let entry = alphaCache.get(asset.id);
+  if (!entry) {
+    const img = getImage(asset);
+    if (!img) return null;
+    const c = document.createElement('canvas');
+    c.width = asset.width;
+    c.height = asset.height;
+    const ctx = c.getContext('2d', { willReadFrequently: true })!;
+    ctx.drawImage(img, 0, 0);
+    entry = { data: ctx.getImageData(0, 0, asset.width, asset.height).data, w: asset.width, h: asset.height };
+    alphaCache.set(asset.id, entry);
+  }
+  const { data, w, h } = entry;
+  return (x, y) => {
+    const ix = Math.floor(x);
+    const iy = Math.floor(y);
+    if (ix < 0 || iy < 0 || ix >= w || iy >= h) return 0;
+    return data[(iy * w + ix) * 4 + 3];
+  };
+}

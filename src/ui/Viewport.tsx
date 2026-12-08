@@ -11,6 +11,7 @@ type Drag =
   | { kind: 'pan'; sx: number; sy: number; px: number; py: number }
   | { kind: 'rotate'; boneId: string; cx: number; cy: number; a0: number; v0: number }
   | { kind: 'translate'; boneId: string; sx: number; sy: number; tx0: number; ty0: number }
+  | { kind: 'stretch'; boneId: string; cx: number; cy: number; d0: number; s0: number }
   | { kind: 'moveLayer'; layerId: string; sx: number; sy: number; x0: number; y0: number; inv: Mat }
   | { kind: 'newBone'; hx: number; hy: number; x: number; y: number; parentId: string | null };
 
@@ -241,7 +242,9 @@ export function Viewport() {
       const [cx, cy] = apply(pose.get(boneId)!, 0, 0);
       const tr = project.tracks[boneId];
       st.beginGesture();
-      if (e.shiftKey) {
+      if (e.ctrlKey || e.metaKey) {
+        setDrag({ kind: 'stretch', boneId, cx, cy, d0: Math.max(1, Math.hypot(wx - cx, wy - cy)), s0: evaluateTrack(tr?.scaleX ?? [], frame, 1) });
+      } else if (e.shiftKey) {
         setDrag({ kind: 'translate', boneId, sx: wx, sy: wy, tx0: evaluateTrack(tr?.tx ?? [], frame), ty0: evaluateTrack(tr?.ty ?? [], frame) });
       } else {
         setDrag({ kind: 'rotate', boneId, cx, cy, a0: Math.atan2(wy - cy, wx - cx), v0: evaluateTrack(tr?.rotation ?? [], frame) });
@@ -285,6 +288,13 @@ export function Viewport() {
         st.setBoneKey(drag.boneId, 'ty', Math.round(drag.ty0 + wy - drag.sy));
         break;
       }
+      case 'stretch': {
+        const x = Math.max(0.1, Math.min(4, drag.s0 * (Math.hypot(wx - drag.cx, wy - drag.cy) / drag.d0)));
+        const r = Math.round(x * 100) / 100;
+        st.setBoneKey(drag.boneId, 'scaleX', r);
+        st.setBoneKey(drag.boneId, 'scaleY', Math.round((1 / Math.sqrt(r)) * 100) / 100);
+        break;
+      }
       case 'moveLayer': {
         const [dx, dy] = apply(drag.inv, wx - drag.sx, wy - drag.sy);
         st.updateLayer(drag.layerId, { x: Math.round(drag.x0 + dx), y: Math.round(drag.y0 + dy) });
@@ -321,7 +331,7 @@ export function Viewport() {
       ? "Mode rig (pose de repos) — glissez pour créer un os. Sélectionnez un os puis partez de son extrémité pour créer un enfant."
       : tool === 'lasso'
         ? 'Découpe — cliquez autour d’une partie du calque sélectionné. Entrée ou clic sur le 1er point pour découper, Échap pour annuler.'
-        : 'Glissez un os pour le tourner (clé auto sur l’image courante). Maj+glisser : déplacer / pas de 15°. Molette : zoom. Alt+glisser : déplacer la vue.';
+        : 'Glissez un os pour le tourner (clé auto sur l’image courante). Maj+glisser : déplacer / pas de 15°. Ctrl+glisser : étirer (squash & stretch). Molette : zoom. Alt+glisser : déplacer la vue.';
 
   return (
     <div className="viewport" ref={wrapRef}>

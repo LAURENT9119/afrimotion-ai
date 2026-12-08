@@ -1,7 +1,7 @@
 import { useRef } from 'react';
-import { evaluateTrack } from '../core/interpolate';
+import { INTERP_LABELS, evaluateTrack } from '../core/interpolate';
 import { useEditor } from '../core/store';
-import type { Interp } from '../core/types';
+import { INTERPS, TRACK_PROPS, type Interp } from '../core/types';
 
 export function Timeline() {
   const s = useEditor();
@@ -13,11 +13,12 @@ export function Timeline() {
   const keyFramesOf = (boneId: string) => {
     const t = project.tracks[boneId];
     if (!t) return [] as number[];
-    return [...new Set([...t.rotation, ...t.tx, ...t.ty].map((k) => k.frame))].sort((a, b) => a - b);
+    return [...new Set(TRACK_PROPS.flatMap((p) => t[p] ?? []).map((k) => k.frame))].sort((a, b) => a - b);
   };
   const allKeys = new Set(project.bones.flatMap((b) => keyFramesOf(b.id)));
   const selKeys = selectedBoneId ? keyFramesOf(selectedBoneId) : [];
-  const keyHere = selectedBoneId ? project.tracks[selectedBoneId]?.rotation.find((k) => k.frame === frame) ?? project.tracks[selectedBoneId]?.tx.find((k) => k.frame === frame) : undefined;
+  const selTracks = selectedBoneId ? project.tracks[selectedBoneId] : undefined;
+  const keyHere = selTracks ? TRACK_PROPS.map((p) => (selTracks[p] ?? []).find((k) => k.frame === frame)).find(Boolean) : undefined;
 
   const frameFromEvent = (e: React.PointerEvent) => {
     const r = rulerRef.current!.getBoundingClientRect();
@@ -54,9 +55,11 @@ export function Timeline() {
             value={keyHere?.interp ?? 'ease'}
             onChange={(e) => selectedBoneId && s.setKeyInterp(selectedBoneId, frame, e.target.value as Interp)}
           >
-            <option value="ease">Accélération / décélération</option>
-            <option value="linear">Linéaire</option>
-            <option value="constant">Constante (pose tenue)</option>
+            {INTERPS.map((i) => (
+              <option key={i} value={i}>
+                {INTERP_LABELS[i]}
+              </option>
+            ))}
           </select>
         </label>
         <label className="inline">

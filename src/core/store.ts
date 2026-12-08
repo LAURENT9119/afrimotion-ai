@@ -6,8 +6,11 @@ import {
   newProject,
   uid,
   type Asset,
+  TRACK_PROPS,
   type Bone,
+  type BoneTracks,
   type Interp,
+  type Keyframe,
   type Layer,
   type Project,
   type ProjectSettings,
@@ -48,8 +51,12 @@ interface EditorState {
 
   // calques
   addImageLayers: (assets: Asset[]) => void;
+  /** Ajoute des pièces déjà positionnées (PSD) ; adapte le format du projet s'il est vide. */
+  addPositionedLayers: (doc: { width: number; height: number; parts: { asset: Asset; x: number; y: number; visible: boolean }[] }) => void;
   updateLayer: (id: string, patch: Partial<Layer>) => void;
   moveLayer: (id: string, dir: 1 | -1) => void;
+  addDrawings: (layerId: string, assets: Asset[]) => void;
+  setDrawingKey: (layerId: string, index: number) => void;
   deleteLayer: (id: string) => void;
   replaceLayerWithCut: (layerId: string, remainder: Asset, cut: Asset, cutX: number, cutY: number) => void;
 
@@ -61,6 +68,7 @@ interface EditorState {
   // clés
   setBoneKey: (boneId: string, prop: TrackProp, value: number) => void;
   deleteKeysAt: (boneId: string, frame: number) => void;
+  applyKeys: (boneId: string, keys: { prop: TrackProp; frame: number; value: number; interp: Interp }[]) => void;
   setKeyInterp: (boneId: string, frame: number, interp: Interp) => void;
 
   // UI
@@ -149,8 +157,46 @@ export const useEditor = create<EditorState>((set, get) => ({
     });
     set({ selectedLayerId: lastId, selectedBoneId: null });
   },
+  addPositionedLayers: (doc) => {
+    get().commit((p) => {
+      const empty = p.layers.length === 0;
+      const settings = empty ? { ...p.settings, width: doc.width, height: doc.height } : p.settings;
+      const ox = empty ? 0 : Math.round((p.settings.width - doc.width) / 2);
+      const oy = empty ? 0 : Math.round((p.settings.height - doc.height) / 2);
+      const next = { ...p, settings, assets: { ...p.assets }, layers: [...p.layers] };
+      for (const part of doc.parts) {
+        next.assets[part.asset.id] = part.asset;
+        next.layers.push({
+          id: uid('layer'),
+          name: part.asset.name,
+          assetId: part.asset.id,
+          x: part.x + ox,
+          y: part.y + oy,
+          boneId: null,
+          visible: part.visible,
+        });
+      }
+      return next;
+    });
+    set({ selectedLayerId: null, selectedBoneId: null });
+  },
   updateLayer: (id, patch) =>
     get().commit((p) => ({ ...p, layers: p.layers.map((l) => (l.id === id ? { ...l, ...patch } : l)) })),
+  addDrawings: (layerId, assets) =>
+    get().commit((p) => ({
+      ...p,
+      assets: { ...p.assets, ...Object.fromEntries(assets.map((a) => [a.id, a])) },
+      layers: p.layers.map((l) =>
+        l.id === layerId ? { ...l, drawings: [...(l.drawings?.length ? l.drawings : [l.assetId]), ...assets.map((a) => a.id)] } : l,
+      ),
+    })),
+  setDrawingKey: (layerId, index) => {
+    const frame = get().frame;
+    get().commit((p) => ({
+      ...p,
+      layers: p.layers.map((l) => (l.id === layerId ? { ...l, drawingKeys: setKey(l.drawingKeys ?? [], frame, index, 'constant') } : l)),
+    }));
+  },
   moveLayer: (id, dir) =>
     get().commit((p) => {
       const i = p.layers.findIndex((l) => l.id === id);
@@ -222,19 +268,22 @@ export const useEditor = create<EditorState>((set, get) => ({
     const frame = get().frame;
     get().commit((p) => {
       const t = p.tracks[boneId] ?? emptyTracks();
-      return { ...p, tracks: { ...p.tracks, [boneId]: { ...t, [prop]: setKey(t[prop], frame, value) } } };
+      return { ...p, tracks: { ...p.tracks, [boneId]: { ...t, [prop]: setKey(t[prop] ?? [], frame, value) } } };
     });
   },
+  applyKeys: (boneId, keys) =>
+    get().commit((p) => {
+      let t = { ...(p.tracks[boneId] ?? emptyTracks()) };
+      for (const k of keys) t = { ...t, [k.prop]: setKey(t[k.prop] ?? [], k.frame, k.value, k.interp) };
+      return { ...p, tracks: { ...p.tracks, [boneId]: t } };
+    }),
   deleteKeysAt: (boneId, frame) =>
     get().commit((p) => {
       const t = p.tracks[boneId];
       if (!t) return p;
       return {
         ...p,
-        tracks: {
-          ...p.tracks,
-          [boneId]: { rotation: removeKey(t.rotation, frame), tx: removeKey(t.tx, frame), ty: removeKey(t.ty, frame) },
-        },
+        tracks: { ...p.tracks, [boneId]: mapTracks(t, (ks) => removeKey(ks, frame)) },
       };
     }),
   setKeyInterp: (boneId, frame, interp) =>
@@ -242,7 +291,7 @@ export const useEditor = create<EditorState>((set, get) => ({
       const t = p.tracks[boneId];
       if (!t) return p;
       const upd = (ks: typeof t.rotation) => ks.map((k) => (k.frame === frame ? { ...k, interp } : k));
-      return { ...p, tracks: { ...p.tracks, [boneId]: { rotation: upd(t.rotation), tx: upd(t.tx), ty: upd(t.ty) } } };
+      return { ...p, tracks: { ...p.tracks, [boneId]: mapTracks(t, upd) } };
     }),
 
   setFrame: (f) => {
@@ -259,6 +308,12 @@ export const useEditor = create<EditorState>((set, get) => ({
   setOnionSkin: (onionSkin) => set({ onionSkin }),
   setStatus: (text, kind = 'info') => set({ status: { text, kind } }),
 }));
+
+function mapTracks(t: BoneTracks, fn: (k: Keyframe[]) => Keyframe[]): BoneTracks {
+  const out = emptyTracks();
+  for (const prop of TRACK_PROPS) out[prop] = fn(t[prop] ?? []);
+  return out;
+}
 
 function sanitizeSelection() {
   const s = useEditor.getState();

@@ -1,6 +1,12 @@
+import { useState } from 'react';
+import { getAlphaSampler, readImageFile } from '../core/images';
+import { evaluateTrack as evalKeys } from '../core/interpolate';
 import { evaluateTrack } from '../core/interpolate';
-import { descendants } from '../core/rig';
+import { suggestMeshBones } from '../core/mesh';
+import { PRESETS } from '../core/presets';
+import { boneLength, descendants } from '../core/rig';
 import { useEditor } from '../core/store';
+import { uid, type Layer } from '../core/types';
 
 function NumField({ label, value, onChange, step = 1, min, max }: { label: string; value: number; onChange: (v: number) => void; step?: number; min?: number; max?: number }) {
   return (
@@ -28,6 +34,36 @@ export function Properties() {
   const bone = project.bones.find((b) => b.id === selectedBoneId);
   const tr = bone ? project.tracks[bone.id] : undefined;
   const st = project.settings;
+  const [keepVolume, setKeepVolume] = useState(true);
+  const [preset, setPreset] = useState(PRESETS[0].id);
+
+  const setDeform = (l: Layer, mode: 'rigid' | 'mesh') => {
+    if (mode === 'rigid') return s.updateLayer(l.id, { deform: 'rigid' });
+    const alpha = getAlphaSampler(project.assets[l.assetId]);
+    const meshBones = alpha ? suggestMeshBones(project, l, alpha) : l.boneId ? [l.boneId] : [];
+    s.updateLayer(l.id, { deform: 'mesh', meshBones });
+    s.setStatus(
+      meshBones.length > 1
+        ? `Maillage activé : ${meshBones.length} os déforment ce calque. Ajustez la liste si besoin.`
+        : "Maillage activé. Ajoutez un os enfant qui passe sur le dessin pour qu'il se plie.",
+    );
+  };
+
+  const applyPreset = () => {
+    if (!bone) return;
+    const p = PRESETS.find((x) => x.id === preset)!;
+    const keys = p.build({
+      start: frame,
+      fps: st.fps,
+      end: st.durationFrames - 1,
+      rotation: evaluateTrack(tr?.rotation ?? [], frame),
+      tx: evaluateTrack(tr?.tx ?? [], frame),
+      ty: evaluateTrack(tr?.ty ?? [], frame),
+      length: boneLength(bone),
+    });
+    s.applyKeys(bone.id, keys);
+    s.setStatus(`« ${p.label} » appliqué à « ${bone.name} » à partir de l’image ${frame + 1}. Ctrl+Z pour annuler.`);
+  };
 
   return (
     <aside className="panel right">
@@ -58,7 +94,61 @@ export function Properties() {
             <NumField label="Décalage X" value={evaluateTrack(tr?.tx ?? [], frame)} onChange={(v) => s.setBoneKey(bone.id, 'tx', v)} />
             <NumField label="Décalage Y" value={evaluateTrack(tr?.ty ?? [], frame)} onChange={(v) => s.setBoneKey(bone.id, 'ty', v)} />
           </div>
-          <p className="hint">Modifier une valeur pose une clé à l’image {frame + 1}.</p>
+          <div className="row">
+            <NumField
+              label="Étirement"
+              step={0.05}
+              value={evaluateTrack(tr?.scaleX ?? [], frame, 1)}
+              onChange={(v) => {
+                const x = Math.max(0.05, v);
+                s.applyKeys(bone.id, [
+                  { prop: 'scaleX', frame, value: x, interp: 'ease' },
+                  ...(keepVolume ? [{ prop: 'scaleY' as const, frame, value: Math.round((1 / Math.sqrt(x)) * 1000) / 1000, interp: 'ease' as const }] : []),
+                ]);
+              }}
+            />
+            <NumField label="Épaisseur" step={0.05} value={evaluateTrack(tr?.scaleY ?? [], frame, 1)} onChange={(v) => s.setBoneKey(bone.id, 'scaleY', Math.max(0.05, v))} />
+          </div>
+          <label className="inline">
+            <input type="checkbox" checked={keepVolume} onChange={(e) => setKeepVolume(e.target.checked)} /> Conserver le volume (squash & stretch)
+          </label>
+          <p className="hint">Modifier une valeur pose une clé à l’image {frame + 1}. Ctrl+glisser un os l’étire.</p>
+          <h4>Mouvement secondaire</h4>
+          <label className="inline">
+            <input
+              type="checkbox"
+              data-testid="spring"
+              checked={!!bone.spring}
+              disabled={!bone.parentId}
+              onChange={(e) => s.updateBone(bone.id, { spring: e.target.checked ? { stiffness: 0.4, damping: 0.35 } : null })}
+            />
+            Suit son parent avec retard et rebond
+          </label>
+          {!bone.parentId && <p className="hint">Réservé aux os qui ont un parent (cheveux, foulard, queue…).</p>}
+          {bone.spring && (
+            <>
+              <label>
+                Raideur : {Math.round(bone.spring.stiffness * 100)} %
+                <input type="range" min={0} max={1} step={0.05} value={bone.spring.stiffness} onChange={(e) => s.updateBone(bone.id, { spring: { ...bone.spring!, stiffness: Number(e.target.value) } })} />
+              </label>
+              <label>
+                Amorti : {Math.round(bone.spring.damping * 100)} %
+                <input type="range" min={0} max={1} step={0.05} value={bone.spring.damping} onChange={(e) => s.updateBone(bone.id, { spring: { ...bone.spring!, damping: Number(e.target.value) } })} />
+              </label>
+            </>
+          )}
+          <h4>Mouvements prêts</h4>
+          <div className="row">
+            <select value={preset} onChange={(e) => setPreset(e.target.value)} data-testid="preset">
+              {PRESETS.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.label}
+                </option>
+              ))}
+            </select>
+            <button onClick={applyPreset} data-testid="apply-preset">Appliquer</button>
+          </div>
+          <p className="hint">{PRESETS.find((p) => p.id === preset)?.hint}</p>
           <details>
             <summary>Pose de repos</summary>
             <div className="row">
@@ -92,6 +182,32 @@ export function Properties() {
               ))}
             </select>
           </label>
+          <label>
+            Déformation
+            <select value={layer.deform ?? 'rigid'} onChange={(e) => setDeform(layer, e.target.value as 'rigid' | 'mesh')} disabled={!layer.boneId} data-testid="deform">
+              <option value="rigid">Rigide (suit un seul os)</option>
+              <option value="mesh">Maillage souple (plie aux articulations)</option>
+            </select>
+          </label>
+          {layer.deform === 'mesh' && (
+            <div className="checklist">
+              {project.bones.map((b) => (
+                <label key={b.id} className="inline">
+                  <input
+                    type="checkbox"
+                    checked={(layer.meshBones ?? []).includes(b.id)}
+                    onChange={(e) => {
+                      const cur = new Set(layer.meshBones ?? []);
+                      if (e.target.checked) cur.add(b.id);
+                      else cur.delete(b.id);
+                      s.updateLayer(layer.id, { meshBones: [...cur] });
+                    }}
+                  />
+                  {b.name}
+                </label>
+              ))}
+            </div>
+          )}
           <div className="row">
             <NumField label="X" value={layer.x} onChange={(v) => s.updateLayer(layer.id, { x: v })} />
             <NumField label="Y" value={layer.y} onChange={(v) => s.updateLayer(layer.id, { y: v })} />
@@ -99,6 +215,39 @@ export function Properties() {
           <div className="row buttons">
             <button onClick={() => s.moveLayer(layer.id, 1)} title="Passer devant">↑ Devant</button>
             <button onClick={() => s.moveLayer(layer.id, -1)} title="Passer derrière">↓ Derrière</button>
+          </div>
+          <h4>Dessins de remplacement</h4>
+          <p className="hint">Pour changer de main, de bouche ou d’expression à une image donnée (comme en cut-out). Cliquez un dessin pour l’afficher à partir de l’image {frame + 1}.</p>
+          <div className="drawings">
+            {(layer.drawings?.length ? layer.drawings : [layer.assetId]).map((id, i) => {
+              const cur = layer.drawingKeys?.length && frame >= layer.drawingKeys[0].frame ? Math.round(evalKeys(layer.drawingKeys, frame)) : 0;
+              return (
+                <button key={id + i} className={`thumb ${cur === i ? 'active' : ''}`} title={project.assets[id]?.name} onClick={() => s.setDrawingKey(layer.id, i)} data-testid={`drawing-${i}`}>
+                  <img src={project.assets[id]?.dataUrl} alt={project.assets[id]?.name} />
+                  <span>{i + 1}</span>
+                </button>
+              );
+            })}
+            <label className="thumb add" title="Ajouter un dessin (même cadrage que le dessin de base)">
+              +
+              <input
+                type="file"
+                accept="image/png,image/jpeg,image/webp"
+                multiple
+                hidden
+                data-testid="add-drawing"
+                onChange={async (e) => {
+                  const files = Array.from(e.target.files ?? []);
+                  e.target.value = '';
+                  try {
+                    const assets = await Promise.all(files.map((f) => readImageFile(f, uid('asset'))));
+                    if (assets.length) s.addDrawings(layer.id, assets);
+                  } catch (err) {
+                    s.setStatus((err as Error).message, 'error');
+                  }
+                }}
+              />
+            </label>
           </div>
           <p className="hint">
             Image : {project.assets[layer.assetId]?.width}×{project.assets[layer.assetId]?.height} px
@@ -163,6 +312,11 @@ export function Properties() {
           </label>
           <NumField label="Durée (images)" value={st.durationFrames} min={1} onChange={(v) => s.updateSettings({ durationFrames: Math.round(Math.min(100000, Math.max(1, v))) })} />
         </div>
+        <label>
+          Flou de mouvement : {Math.round((st.motionBlur ?? 0) * 100)} %
+          <input type="range" min={0} max={1} step={0.05} value={st.motionBlur ?? 0} onChange={(e) => s.updateSettings({ motionBlur: Number(e.target.value) })} data-testid="motion-blur" />
+        </label>
+        <p className="hint">Appliqué à l’export (MP4 et PNG). 50 % donne un rendu proche du cinéma.</p>
         <label>
           Fond
           <span className="row">

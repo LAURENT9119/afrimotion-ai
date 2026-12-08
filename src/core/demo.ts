@@ -1,4 +1,6 @@
-import { emptyTracks, newProject, type Asset, type Project } from './types';
+import { setKey } from './interpolate';
+import { PRESETS } from './presets';
+import { emptyTracks, newProject, type Asset, type Keyframe, type Project, type TrackProp } from './types';
 
 /**
  * Personnage de démonstration dessiné par programme (formes simples, aucun visuel tiers),
@@ -34,34 +36,32 @@ function wax(ctx: CanvasRenderingContext2D, w: number, h: number) {
 }
 
 export function demoProject(): Project {
-  const p = newProject({ name: 'Démo — salutation', durationFrames: 48, fps: 24, background: '#fdf6e3' });
+  const p = newProject({ name: 'Démo — saut et salut', durationFrames: 84, fps: 24, background: '#fdf6e3', motionBlur: 0.5 });
 
   const body = draw(220, 420, (ctx) => {
-    // jambes
     ctx.fillStyle = SKIN;
     ctx.strokeStyle = LINE;
     ctx.lineWidth = 4;
+    // jambes
     ctx.fillRect(70, 300, 30, 110);
     ctx.strokeRect(70, 300, 30, 110);
     ctx.fillRect(120, 300, 30, 110);
     ctx.strokeRect(120, 300, 30, 110);
-    // tunique
+    // tunique en wax
+    const tunic = () => {
+      ctx.beginPath();
+      ctx.moveTo(60, 130);
+      ctx.lineTo(160, 130);
+      ctx.lineTo(185, 320);
+      ctx.lineTo(35, 320);
+      ctx.closePath();
+    };
     ctx.save();
-    ctx.beginPath();
-    ctx.moveTo(60, 130);
-    ctx.lineTo(160, 130);
-    ctx.lineTo(185, 320);
-    ctx.lineTo(35, 320);
-    ctx.closePath();
+    tunic();
     ctx.clip();
     wax(ctx, 220, 420);
     ctx.restore();
-    ctx.beginPath();
-    ctx.moveTo(60, 130);
-    ctx.lineTo(160, 130);
-    ctx.lineTo(185, 320);
-    ctx.lineTo(35, 320);
-    ctx.closePath();
+    tunic();
     ctx.stroke();
     // cou + tête
     ctx.fillStyle = SKIN;
@@ -70,100 +70,122 @@ export function demoProject(): Project {
     ctx.ellipse(110, 70, 48, 55, 0, 0, Math.PI * 2);
     ctx.fill();
     ctx.stroke();
-    // coiffure
-    ctx.fillStyle = '#111';
-    for (let a = -2.6; a <= -0.5; a += 0.35) {
-      ctx.beginPath();
-      ctx.arc(110 + Math.cos(a) * 46, 62 + Math.sin(a) * 50, 14, 0, Math.PI * 2);
-      ctx.fill();
-    }
+    // foulard noué sur la tête
+    ctx.save();
+    ctx.beginPath();
+    ctx.ellipse(110, 40, 54, 34, 0, Math.PI, Math.PI * 2);
+    ctx.lineTo(164, 48);
+    ctx.lineTo(56, 48);
+    ctx.closePath();
+    ctx.clip();
+    wax(ctx, 220, 420);
+    ctx.restore();
+    ctx.beginPath();
+    ctx.ellipse(110, 40, 54, 34, 0, Math.PI, Math.PI * 2);
+    ctx.lineTo(164, 48);
+    ctx.lineTo(56, 48);
+    ctx.closePath();
+    ctx.stroke();
     // visage
     ctx.fillStyle = '#fff';
     ctx.beginPath();
-    ctx.ellipse(92, 72, 8, 6, 0, 0, Math.PI * 2);
-    ctx.ellipse(128, 72, 8, 6, 0, 0, Math.PI * 2);
+    ctx.ellipse(92, 74, 8, 6, 0, 0, Math.PI * 2);
+    ctx.ellipse(128, 74, 8, 6, 0, 0, Math.PI * 2);
     ctx.fill();
     ctx.fillStyle = '#111';
     ctx.beginPath();
-    ctx.arc(93, 73, 3.5, 0, Math.PI * 2);
-    ctx.arc(129, 73, 3.5, 0, Math.PI * 2);
+    ctx.arc(93, 75, 3.5, 0, Math.PI * 2);
+    ctx.arc(129, 75, 3.5, 0, Math.PI * 2);
     ctx.fill();
     ctx.strokeStyle = LINE;
     ctx.lineWidth = 3;
     ctx.beginPath();
-    ctx.arc(110, 92, 14, 0.2 * Math.PI, 0.8 * Math.PI);
+    ctx.arc(110, 94, 14, 0.2 * Math.PI, 0.8 * Math.PI);
     ctx.stroke();
   }, 'demo_body', 'Corps');
 
-  const limb = (id: string, name: string, sleeve: boolean, hand: boolean) =>
-    draw(110, 34, (ctx) => {
-      ctx.strokeStyle = LINE;
-      ctx.lineWidth = 4;
-      ctx.fillStyle = SKIN;
-      ctx.beginPath();
-      ctx.roundRect(4, 5, hand ? 82 : 102, 24, 12);
-      ctx.fill();
-      ctx.stroke();
-      if (sleeve) {
-        ctx.save();
-        ctx.beginPath();
-        ctx.roundRect(4, 3, 60, 28, 12);
-        ctx.clip();
-        wax(ctx, 110, 34);
-        ctx.restore();
-        ctx.beginPath();
-        ctx.roundRect(4, 3, 60, 28, 12);
-        ctx.stroke();
-      }
-      if (hand) {
-        ctx.fillStyle = SKIN;
-        ctx.beginPath();
-        ctx.arc(90, 17, 14, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.stroke();
-      }
-    }, id, name);
+  // bras d'une seule pièce : manche + avant-bras + main (plié par le maillage)
+  const arm = draw(200, 36, (ctx) => {
+    ctx.strokeStyle = LINE;
+    ctx.lineWidth = 4;
+    ctx.fillStyle = SKIN;
+    ctx.beginPath();
+    ctx.roundRect(4, 6, 172, 24, 12);
+    ctx.fill();
+    ctx.stroke();
+    ctx.save();
+    ctx.beginPath();
+    ctx.roundRect(4, 3, 72, 30, 12);
+    ctx.clip();
+    wax(ctx, 200, 36);
+    ctx.restore();
+    ctx.beginPath();
+    ctx.roundRect(4, 3, 72, 30, 12);
+    ctx.stroke();
+    ctx.fillStyle = SKIN;
+    ctx.beginPath();
+    ctx.arc(182, 18, 15, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+  }, 'demo_arm', 'Bras');
 
-  const upper = limb('demo_upper', 'Bras', true, false);
-  const fore = limb('demo_fore', 'Avant-bras', false, true);
-  for (const a of [body, upper, fore]) p.assets[a.id] = a;
+  // pan du foulard qui pend derrière la tête (mouvement secondaire)
+  const tail = draw(34, 130, (ctx) => {
+    ctx.save();
+    ctx.beginPath();
+    ctx.moveTo(4, 2);
+    ctx.lineTo(30, 2);
+    ctx.lineTo(26, 126);
+    ctx.lineTo(10, 120);
+    ctx.closePath();
+    ctx.clip();
+    wax(ctx, 34, 130);
+    ctx.restore();
+    ctx.strokeStyle = LINE;
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.moveTo(4, 2);
+    ctx.lineTo(30, 2);
+    ctx.lineTo(26, 126);
+    ctx.lineTo(10, 120);
+    ctx.closePath();
+    ctx.stroke();
+  }, 'demo_tail', 'Pan du foulard');
 
-  // corps centré : origine (530,180)
+  for (const a of [body, arm, tail]) p.assets[a.id] = a;
+
   const bx = 530;
   const by = 180;
-  // épaule droite du personnage (côté droit de l'image)
-  const sx = bx + 150;
-  const sy = by + 150;
   p.layers = [
-    { id: 'L_body', name: 'Corps', assetId: body.id, x: bx, y: by, boneId: 'B_root', visible: true },
-    { id: 'L_upper', name: 'Bras', assetId: upper.id, x: sx - 8, y: sy - 17, boneId: 'B_upper', visible: true },
-    { id: 'L_fore', name: 'Avant-bras', assetId: fore.id, x: sx + 82, y: sy - 17, boneId: 'B_fore', visible: true },
+    { id: 'L_tail', name: 'Pan du foulard', assetId: tail.id, x: 583, y: 212, boneId: 'B_tail1', visible: true, deform: 'mesh', meshBones: ['B_tail1', 'B_tail2'] },
+    { id: 'L_body', name: 'Corps', assetId: body.id, x: bx, y: by, boneId: 'B_root', visible: true, deform: 'mesh', meshBones: ['B_root', 'B_head'] },
+    { id: 'L_arm', name: 'Bras', assetId: arm.id, x: 676, y: 312, boneId: 'B_upper', visible: true, deform: 'mesh', meshBones: ['B_upper', 'B_fore'] },
   ];
   p.bones = [
-    { id: 'B_root', name: 'Bassin', parentId: null, headX: bx + 110, headY: by + 310, tailX: bx + 110, tailY: by + 150 },
-    { id: 'B_upper', name: 'Bras', parentId: 'B_root', headX: sx, headY: sy, tailX: sx + 90, tailY: sy },
-    { id: 'B_fore', name: 'Avant-bras', parentId: 'B_upper', headX: sx + 90, headY: sy, tailX: sx + 175, tailY: sy },
+    { id: 'B_root', name: 'Bassin', parentId: null, headX: 640, headY: 490, tailX: 640, tailY: 330 },
+    { id: 'B_head', name: 'Tête', parentId: 'B_root', headX: 640, headY: 320, tailX: 640, tailY: 200 },
+    { id: 'B_upper', name: 'Bras', parentId: 'B_root', headX: 684, headY: 330, tailX: 762, tailY: 330 },
+    { id: 'B_fore', name: 'Avant-bras', parentId: 'B_upper', headX: 762, headY: 330, tailX: 858, tailY: 330 },
+    { id: 'B_tail1', name: 'Foulard 1', parentId: 'B_head', headX: 600, headY: 216, tailX: 600, tailY: 275, spring: { stiffness: 0.35, damping: 0.3 } },
+    { id: 'B_tail2', name: 'Foulard 2', parentId: 'B_tail1', headX: 600, headY: 275, tailX: 600, tailY: 338, spring: { stiffness: 0.3, damping: 0.25 } },
   ];
-  // salutation : bras levé, avant-bras qui balance
-  p.tracks.B_root = { ...emptyTracks(), rotation: [
-    { frame: 0, value: 0, interp: 'ease' },
-    { frame: 24, value: -3, interp: 'ease' },
-    { frame: 47, value: 0, interp: 'ease' },
-  ] };
-  p.tracks.B_upper = { ...emptyTracks(), rotation: [
-    { frame: 0, value: 60, interp: 'ease' },
-    { frame: 10, value: -40, interp: 'ease' },
-    { frame: 38, value: -40, interp: 'ease' },
-    { frame: 47, value: 60, interp: 'ease' },
-  ] };
-  p.tracks.B_fore = { ...emptyTracks(), rotation: [
-    { frame: 0, value: 20, interp: 'ease' },
-    { frame: 10, value: -60, interp: 'ease' },
-    { frame: 17, value: -20, interp: 'ease' },
-    { frame: 24, value: -60, interp: 'ease' },
-    { frame: 31, value: -20, interp: 'ease' },
-    { frame: 38, value: -60, interp: 'ease' },
-    { frame: 47, value: 20, interp: 'ease' },
-  ] };
+  for (const b of p.bones) p.tracks[b.id] = emptyTracks();
+
+  const k = (frame: number, value: number, interp: Keyframe['interp'] = 'ease'): Keyframe => ({ frame, value, interp });
+  const ctx = (start: number, bone: string) => ({ start, fps: 24, end: 83, rotation: 0, tx: 0, ty: 0, length: bone === 'B_root' ? 90 : 90 });
+  const merge = (boneId: string, keys: { prop: TrackProp; frame: number; value: number; interp: Keyframe['interp'] }[]) => {
+    for (const key of keys) p.tracks[boneId][key.prop] = setKey(p.tracks[boneId][key.prop], key.frame, key.value, key.interp);
+  };
+
+  // 1) saut avec squash & stretch (0 → 1,5 s), puis respiration
+  merge('B_root', PRESETS.find((x) => x.id === 'jump')!.build(ctx(2, 'B_root')));
+  merge('B_root', PRESETS.find((x) => x.id === 'breath')!.build(ctx(40, 'B_root')));
+  // 2) la tête accompagne : se tasse à l'appel, se relève en l'air
+  p.tracks.B_head.rotation = [k(0, 0), k(8, 6), k(12, -8, 'overshoot'), k(26, 4, 'ease'), k(36, 0)];
+  // 3) bras : suit le saut, puis grand salut avec dépassement ; l'avant-bras balance
+  p.tracks.B_upper.rotation = [k(0, 65), k(8, 80, 'anticipation-overshoot'), k(14, 20, 'ease'), k(26, 60, 'ease'), k(40, 70, 'anticipation'), k(48, -55, 'overshoot'), k(72, -55, 'ease'), k(83, 65)];
+  p.tracks.B_fore.rotation = [k(0, 15), k(40, 15, 'ease'), k(48, -70, 'ease')];
+  merge('B_fore', PRESETS.find((x) => x.id === 'wave')!.build({ ...ctx(50, 'B_fore'), rotation: -55, end: 72 }));
+  p.tracks.B_fore.rotation = setKey(p.tracks.B_fore.rotation, 83, 15, 'ease');
   return p;
 }

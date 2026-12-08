@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react';
 import { readImageFile } from '../core/images';
+import { readPsdFile } from '../core/psd';
 import { demoProject } from '../core/demo';
 import { parseProject, serializeProject } from '../core/serialize';
 import { useEditor, type Tool } from '../core/store';
@@ -25,6 +26,16 @@ export function TopBar() {
     if (!files.length) return;
     const assets = [];
     for (const f of files) {
+      if (/\.psd$/i.test(f.name) || f.type === 'image/vnd.adobe.photoshop') {
+        try {
+          const doc = await readPsdFile(f);
+          s.addPositionedLayers(doc);
+          s.setStatus(`${f.name} : ${doc.parts.length} calques importés à leur place. Créez les os puis liez chaque pièce.`);
+        } catch (e) {
+          s.setStatus(`${f.name} : ${(e as Error).message}`, 'error');
+        }
+        continue;
+      }
       try {
         assets.push(await readImageFile(f, uid('asset')));
       } catch (e) {
@@ -81,7 +92,7 @@ export function TopBar() {
         </button>
       </div>
       <div className="group">
-        <button className="primary" onClick={() => imgInput.current?.click()}>Importer un dessin</button>
+        <button className="primary" onClick={() => imgInput.current?.click()}>Importer (PNG, JPEG, PSD)</button>
       </div>
       <div className="group tools">
         {TOOLS.map((t) => (
@@ -101,7 +112,7 @@ export function TopBar() {
         </button>
         <button disabled={!!busy} onClick={() => runExport('png')}>Export PNG</button>
       </div>
-      <input ref={imgInput} type="file" accept="image/png,image/jpeg,image/webp" multiple hidden onChange={(e) => {
+      <input ref={imgInput} type="file" accept="image/png,image/jpeg,image/webp,.psd,image/vnd.adobe.photoshop" multiple hidden onChange={(e) => {
           // copier la liste avant de vider le champ (la FileList est vivante)
           const files = Array.from(e.target.files ?? []);
           e.target.value = '';
