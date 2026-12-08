@@ -20,7 +20,7 @@ export const CHAPTERS: Chapter[] = [
       'Au centre : la scène. Molette = zoom, Alt + glisser = déplacer la vue, ⤢ = tout voir.',
       'À droite : les réglages de ce qui est sélectionné (calque, os, effets, caméra…).',
       'En bas : la timeline. Espace = lecture, ← → = image par image.',
-      'Essayez « Démo saut » pour voir un personnage déjà prêt, puis appuyez sur Lecture.',
+      'Cliquez « ▶ Démo » pour ouvrir la scène du Roi (planches dessinées à la main, animées dans AfriMotion), puis appuyez sur Lecture.',
     ],
     tip: 'Ctrl+Z annule tout, même une découpe. Le projet est sauvegardé automatiquement sur cet ordinateur.',
   },

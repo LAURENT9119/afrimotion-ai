@@ -1,6 +1,6 @@
 import { useRef } from 'react';
 import { BRAND } from '../core/brand';
-import { demoProject } from '../core/demo';
+import { loadRoiDemo } from './demos';
 import { useEditor } from '../core/store';
 import { LogoMark } from './Logo';
 import { startStoryboard } from './storyboard';
@@ -35,9 +35,9 @@ export function Welcome() {
             📂 Ouvrir un projet
             <small>Fichier .afrimotion.json</small>
           </button>
-          <button className="big" onClick={() => (s.loadProject(demoProject()), s.setStatus('Démo chargée : appuyez sur Lecture (Espace).'))}>
+          <button className="big" onClick={() => loadRoiDemo()} data-testid="welcome-demo">
             ▶ Voir une démo
-            <small>Personnage prêt à animer</small>
+            <small>Le Roi au village Wouri, animé ici</small>
           </button>
         </div>
         <button className="link" onClick={() => s.setGuide('start')} data-testid="welcome-guide">
