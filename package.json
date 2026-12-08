@@ -9,17 +9,22 @@
     "build": "tsc -b && vite build",
     "preview": "vite preview",
     "test": "vitest run",
-    "typecheck": "tsc -b --noEmit"
+    "typecheck": "tsc -b --noEmit",
+    "tauri": "tauri",
+    "desktop": "tauri dev",
+    "exe": "tauri build"
   },
   "dependencies": {
     "ag-psd": "^34.2.4",
     "fflate": "^0.8.4",
     "mp4-muxer": "^5.2.2",
+    "onnxruntime-web": "^1.31.1",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "zustand": "^5.1.0"
   },
   "devDependencies": {
+    "@tauri-apps/cli": "^2.13.0",
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.3.1",

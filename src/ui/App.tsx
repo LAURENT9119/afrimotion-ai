@@ -8,6 +8,8 @@ import { Properties } from './Properties';
 import { Timeline } from './Timeline';
 import { TopBar } from './TopBar';
 import { Viewport } from './Viewport';
+import { Guide } from './Guide';
+import { Welcome } from './Welcome';
 
 const AUTOSAVE_MS = 5000;
 
@@ -61,6 +63,11 @@ export function App() {
   // raccourcis clavier
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'F1') {
+        e.preventDefault();
+        useEditor.getState().setGuide('start');
+        return;
+      }
       if ((e.target as HTMLElement).closest('input,select,textarea')) return;
       const st = useEditor.getState();
       const mod = e.ctrlKey || e.metaKey;
@@ -85,6 +92,9 @@ export function App() {
       else if (e.key === 'v') st.setTool('select');
       else if (e.key === 'b') st.setTool('bone');
       else if (e.key === 'l') st.setTool('lasso');
+      else if (e.key === 'w') st.setTool('wand');
+      else if (e.key === 'p') st.setTool('paint');
+      else if (e.key === 's' && !mod) st.setTool('sam');
       else if (e.key === 'h') st.setTool('pan');
       else if (e.key === 'k' && st.selectedBoneId) {
         st.setBoneKey(st.selectedBoneId, 'rotation', evaluateTrack(st.project.tracks[st.selectedBoneId]?.rotation ?? [], st.frame));
@@ -116,12 +126,16 @@ export function App() {
         </div>
       )}
       <main className="workspace">
-        <Viewport />
+        <div className="stage">
+          <Viewport />
+          <Welcome />
+        </div>
         <Properties />
       </main>
       <Timeline />
+      {s.guide && <Guide start={s.guide} onClose={() => s.setGuide(null)} />}
       <footer className={`status ${s.status?.kind ?? ''}`} data-testid="status">
-        {s.status?.text ?? 'Prêt. Importez un dessin ou chargez la démo.'}
+        {s.status?.text ?? 'Prêt. Choisissez un point de départ, ou ouvrez le Guide (F1).'}
         <span className="right">Local uniquement · aucune donnée envoyée</span>
       </footer>
     </div>

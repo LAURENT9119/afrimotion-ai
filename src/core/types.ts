@@ -1,3 +1,4 @@
+import type { CameraTracks } from './camera';
 /** Modèle de données du projet AfriMotion (format versionné, indépendant de l'IA). */
 import type { Effect } from './effects';
 
@@ -83,6 +84,35 @@ export interface Layer {
   drawings?: string[];
   /** Clés de choix du dessin (valeur = index dans `drawings`, toujours tenue). */
   drawingKeys?: Keyframe[];
+  /** Profondeur pour la caméra : 1 = plan des personnages, 0 = fixe (ciel), >1 = premier plan. */
+  parallax?: number;
+  /** Lumière et ombre : fondre un personnage dans la lumière du décor. */
+  look?: LayerLook;
+  /** Visible seulement entre ces images (plans d'une animatique). */
+  from?: number;
+  to?: number;
+  /** Fondu d'entrée (images) au début de la plage : fondu enchaîné entre plans. */
+  fade?: number;
+}
+
+export interface LayerLook {
+  /** Teinte de la lumière ambiante (ex. orangé du coucher de soleil) et sa force 0..1. */
+  tint: string;
+  tintAmount: number;
+  /** Liseré de lumière : couleur, largeur (px) et direction d'où vient la lumière (degrés, 0 = droite, -90 = haut). */
+  rimColor: string;
+  rimWidth: number;
+  rimAngle: number;
+  /** Ombre portée au sol : opacité 0..1 (0 = aucune), ligne du sol (y projet), longueur et inclinaison, flou (px). */
+  shadow: number;
+  shadowGround: number;
+  shadowLength: number;
+  shadowSkew: number;
+  shadowBlur: number;
+  /** Ambiance couleur d'un croquis : le noir devient `dark`, le blanc devient `light` (0 = désactivé). */
+  toneDark?: string;
+  toneLight?: string;
+  toneAmount?: number;
 }
 
 export interface ProjectSettings {
@@ -111,6 +141,8 @@ export interface Project {
   poses?: Pose[];
   /** Piste son (dialogue) pour la synchronisation labiale et l'export. */
   audio?: ProjectAudio | null;
+  /** Caméra 2D animée (travelling, zoom, rotation). */
+  camera?: CameraTracks;
 }
 
 export interface ProjectAudio {

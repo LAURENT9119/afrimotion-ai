@@ -37,7 +37,7 @@ export async function exportPngSequence(project: Project, onProgress?: Progress)
   const total = project.settings.durationFrames;
   for (let f = 0; f < total; f++) {
     ctx.clearRect(0, 0, canvas.width, canvas.height);
-    renderScene(ctx, project, { frame: f, motionBlur: true });
+    renderScene(ctx, project, { frame: f, motionBlur: true, camera: true });
     const blob = await new Promise<Blob>((res, rej) => canvas.toBlob((b) => (b ? res(b) : rej(new Error('Rendu PNG impossible'))), 'image/png'));
     files[`${safeName(project.settings.name)}_${String(f).padStart(4, '0')}.png`] = new Uint8Array(await blob.arrayBuffer());
     onProgress?.(f + 1, total);
@@ -151,7 +151,7 @@ export async function exportMp4(project: Project, onProgress?: Progress): Promis
     if (encodeError) break;
     ctx.fillStyle = '#000';
     ctx.fillRect(0, 0, width, height); // pas de transparence en H.264
-    renderScene(ctx, project, { frame: f, motionBlur: true });
+    renderScene(ctx, project, { frame: f, motionBlur: true, camera: true });
     const vf = new VideoFrame(canvas, { timestamp: Math.round(f * frameDur), duration: Math.round(frameDur) });
     encoder.encode(vf, { keyFrame: f % (fps * 2) === 0 });
     vf.close();

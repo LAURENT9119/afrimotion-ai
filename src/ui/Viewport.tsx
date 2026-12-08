@@ -1,5 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { cameraMatrix, hasCamera } from '../core/camera';
 import { cutPolygon, isOpaqueAt } from '../core/cut';
+import { getSam, type SamPoint } from '../core/sam';
+import { assetRGBA, closeMask, combineMasks, cutMask, maskArea, paintAsset, wandSelect, type Mask } from '../core/segment';
 import { effectBounds } from '../core/effects';
 import { onImagesLoaded } from '../core/images';
 import { evaluateTrack } from '../core/interpolate';
@@ -34,13 +37,17 @@ export function Viewport() {
   const [view, setView] = useState({ zoom: 1, x: 0, y: 0 });
   const [drag, setDrag] = useState<Drag | null>(null);
   const [lasso, setLasso] = useState<[number, number][]>([]);
+  // sélection intelligente (baguette / IA) en coordonnées locales du calque
+  const [sel, setSel] = useState<{ layerId: string; mask: Mask | null; points: SamPoint[] } | null>(null);
+  const [busy, setBusy] = useState(false);
+  const selCanvas = useRef<{ mask: Mask; c: HTMLCanvasElement } | null>(null);
   const [hover, setHover] = useState<[number, number] | null>(null);
   const [, force] = useState(0);
   const fitted = useRef<string>('');
 
   const s = useEditor();
-  const { project, frame, tool, selectedBoneId, selectedLayerId, onionSkin } = s;
-  const rigMode = tool === 'bone' || tool === 'lasso';
+  const { project, frame, tool, selectedBoneId, selectedLayerId, onionSkin, cameraView } = s;
+  const rigMode = tool === 'bone' || tool === 'lasso' || tool === 'wand' || tool === 'sam';
   const viewMat: Mat = [view.zoom, 0, 0, view.zoom, view.x, view.y];
 
   useEffect(() => onImagesLoaded(() => force((n) => n + 1)), []);
@@ -68,6 +75,7 @@ export function Viewport() {
 
   useEffect(() => {
     if (tool !== 'lasso') setLasso([]);
+    if (tool !== 'wand' && tool !== 'sam') setSel(null);
   }, [tool, selectedLayerId]);
 
   // rendu
@@ -90,9 +98,10 @@ export function Viewport() {
     const onion = onionSkin && !rigMode ? [frame - 2, frame + 2].filter((f) => f >= 0 && f < project.settings.durationFrames) : [];
     renderScene(ctx, project, {
       frame: rigMode ? null : frame,
-      showBones: true,
+      showBones: !(cameraView && !rigMode),
       selectedBoneId,
-      selectedLayerId,
+      selectedLayerId: cameraView && !rigMode ? null : selectedLayerId,
+      camera: cameraView && !rigMode,
       view: v,
       onionFrames: onion,
     });
@@ -112,6 +121,22 @@ export function Viewport() {
     ctx.strokeStyle = '#71717a';
     ctx.lineWidth = 1 / view.zoom;
     ctx.strokeRect(0, 0, project.settings.width, project.settings.height);
+    // cadre de la caméra animée (hors vue caméra)
+    if (!cameraView && !rigMode && hasCamera(project)) {
+      const inv = invert(cameraMatrix(project, frame, 1));
+      const W = project.settings.width;
+      const H = project.settings.height;
+      const pts = [[0, 0], [W, 0], [W, H], [0, H]].map(([x, y]) => apply(inv, x, y));
+      ctx.save();
+      ctx.strokeStyle = '#facc15';
+      ctx.lineWidth = 2 / view.zoom;
+      ctx.setLineDash([10 / view.zoom, 6 / view.zoom]);
+      ctx.beginPath();
+      pts.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)));
+      ctx.closePath();
+      ctx.stroke();
+      ctx.restore();
+    }
     // os en cours de création
     if (drag?.kind === 'newBone') {
       ctx.strokeStyle = '#ea580c';
@@ -120,6 +145,36 @@ export function Viewport() {
       ctx.moveTo(drag.hx, drag.hy);
       ctx.lineTo(drag.x, drag.y);
       ctx.stroke();
+    }
+    // sélection intelligente : masque teinté + points de l'IA
+    if (sel?.mask) {
+      const layer = project.layers.find((l) => l.id === sel.layerId);
+      if (layer) {
+        if (selCanvas.current?.mask !== sel.mask) {
+          const c = document.createElement('canvas');
+          c.width = sel.mask.width;
+          c.height = sel.mask.height;
+          const cx = c.getContext('2d')!;
+          const im = cx.createImageData(c.width, c.height);
+          for (let i = 0; i < sel.mask.data.length; i++)
+            if (sel.mask.data[i]) im.data.set([34, 211, 238, 110], i * 4);
+          cx.putImageData(im, 0, 0);
+          selCanvas.current = { mask: sel.mask, c };
+        }
+        ctx.drawImage(selCanvas.current.c, layer.x, layer.y);
+      }
+    }
+    if (sel?.points.length) {
+      const layer = project.layers.find((l) => l.id === sel.layerId);
+      for (const p of sel.points) {
+        ctx.beginPath();
+        ctx.arc((layer?.x ?? 0) + p.x, (layer?.y ?? 0) + p.y, 6 / view.zoom, 0, Math.PI * 2);
+        ctx.fillStyle = p.label ? '#22c55e' : '#ef4444';
+        ctx.strokeStyle = '#fff';
+        ctx.lineWidth = 2 / view.zoom;
+        ctx.fill();
+        ctx.stroke();
+      }
     }
     // lasso (coordonnées locales du calque sélectionné, pose de repos)
     if (lasso.length && selectedLayerId) {
@@ -169,6 +224,7 @@ export function Viewport() {
     for (let i = project.layers.length - 1; i >= 0; i--) {
       const l = project.layers[i];
       if (!l.visible) continue;
+      if (!rigMode && ((l.from !== undefined && frame < l.from) || (l.to !== undefined && frame > l.to))) continue;
       const [lx, ly] = apply(invert(layerTransform(project, l.id, pose)), wx, wy);
       if (isOpaqueAt(project.assets[l.assetId], lx, ly)) return l.id;
     }
@@ -190,8 +246,61 @@ export function Viewport() {
     setLasso([]);
   };
 
+  const finishSelection = () => {
+    const st = useEditor.getState();
+    if (!sel?.mask) return;
+    const layer = st.project.layers.find((l) => l.id === sel.layerId);
+    if (!layer) return;
+    try {
+      const n = st.project.layers.length;
+      const { cutAsset, remAsset, offsetX, offsetY } = cutMask(st.project.assets[layer.assetId], closeMask(sel.mask, 1), `Pièce ${n}`);
+      st.replaceLayerWithCut(layer.id, remAsset, cutAsset, offsetX, offsetY);
+      st.setStatus(`« Pièce ${n} » découpée. Ctrl+Z pour annuler.`);
+    } catch (err) {
+      st.setStatus((err as Error).message, 'error');
+    }
+    setSel(null);
+  };
+
+  const smartClick = async (lx: number, ly: number, layerId: string, mode: 'set' | 'add' | 'sub') => {
+    const st = useEditor.getState();
+    const layer = st.project.layers.find((l) => l.id === layerId)!;
+    const asset = st.project.assets[layer.assetId];
+    const prev = sel && sel.layerId === layerId ? sel : null;
+    if (tool === 'wand') {
+      const m = wandSelect(asset, lx, ly, st.wandTolerance);
+      if (!maskArea(m)) return st.setStatus('Rien à sélectionner ici (pixel transparent).', 'error');
+      const mask = combineMasks(prev?.mask ?? null, m, mode);
+      setSel({ layerId, mask, points: [] });
+      st.setStatus(`Sélection : ${maskArea(mask)} px. Maj+clic ajoute, Ctrl+clic retire, Entrée découpe.`);
+      return;
+    }
+    const sam = getSam();
+    if (!sam) return st.setStatus('Chargez d’abord le modèle de découpe IA (panneau « Découpe IA » à droite).', 'error');
+    const points: SamPoint[] = [...(prev?.points ?? []), { x: lx, y: ly, label: mode === 'sub' ? 0 : 1 }];
+    setSel({ layerId, mask: prev?.mask ?? null, points });
+    setBusy(true);
+    try {
+      const im = assetRGBA(asset);
+      const t0 = performance.now();
+      const mask = await sam.segment(asset.id, im.data, im.width, im.height, points);
+      setSel({ layerId, mask, points });
+      st.setStatus(`IA : ${maskArea(mask)} px en ${Math.round(performance.now() - t0)} ms. Clic = ajouter un point, Ctrl+clic = exclure, Entrée = découper.`);
+    } catch (err) {
+      st.setStatus((err as Error).message, 'error');
+    } finally {
+      setBusy(false);
+    }
+  };
+
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      if ((tool === 'wand' || tool === 'sam') && !(e.target as HTMLElement).closest('input,select,textarea')) {
+        if (e.key === 'Enter') finishSelection();
+        if (e.key === 'Escape') setSel(null);
+        if (e.key === 'Backspace' && tool === 'sam' && sel) setSel({ ...sel, points: sel.points.slice(0, -1) });
+        return;
+      }
       if (tool !== 'lasso' || (e.target as HTMLElement).closest('input,select,textarea')) return;
       if (e.key === 'Enter') finishLasso();
       if (e.key === 'Escape') setLasso([]);
@@ -210,6 +319,35 @@ export function Viewport() {
       return;
     }
     if (e.button !== 0) return;
+
+    if (tool === 'paint') {
+      const id = pickLayer(wx, wy) ?? selectedLayerId;
+      const layer = project.layers.find((l) => l.id === id);
+      if (!layer) return st.setStatus('Cliquez sur un dessin pour le colorier.', 'error');
+      const pose = computePose(project, frame);
+      const [lx, ly] = apply(invert(layerTransform(project, layer.id, pose)), wx, wy);
+      try {
+        const { asset, painted } = paintAsset(project.assets[layer.assetId], lx, ly, st.paintColor, st.paintGap);
+        st.replaceLayerAsset(layer.id, asset);
+        useEditor.setState({ selectedLayerId: layer.id, selectedBoneId: null });
+        st.setStatus(`${painted} px coloriés. Ctrl+Z pour annuler ; augmentez « fermer les trous » si la couleur déborde.`);
+      } catch (err) {
+        st.setStatus((err as Error).message, 'error');
+      }
+      return;
+    }
+
+    if (tool === 'wand' || tool === 'sam') {
+      const layer = project.layers.find((l) => l.id === selectedLayerId);
+      if (!layer) {
+        st.setStatus("Sélectionnez d'abord le calque à découper (outil Sélection).", 'error');
+        return;
+      }
+      if (busy) return;
+      const mode = e.ctrlKey || e.metaKey ? 'sub' : e.shiftKey || tool === 'sam' ? 'add' : 'set';
+      smartClick(wx - layer.x, wy - layer.y, layer.id, mode);
+      return;
+    }
 
     if (tool === 'lasso') {
       const layer = project.layers.find((l) => l.id === selectedLayerId);
@@ -361,7 +499,13 @@ export function Viewport() {
   const hint =
     tool === 'bone'
       ? "Mode rig (pose de repos) — glissez pour créer un os. Sélectionnez un os puis partez de son extrémité pour créer un enfant."
-      : tool === 'lasso'
+      : tool === 'paint'
+        ? 'Pot de peinture — cliquez dans une zone fermée par le trait : la couleur se pose sous le crayon (ombres gardées). Couleur et « fermer les trous » dans le panneau de droite.'
+        : tool === 'wand'
+        ? 'Baguette magique — cliquez une zone de couleur du calque sélectionné. Maj+clic ajoute, Ctrl+clic retire, Entrée découpe, Échap annule.'
+        : tool === 'sam'
+          ? `Découpe IA (SAM 2) — cliquez sur la forme : l’IA propose le contour. Ctrl+clic exclut une zone, Retour arrière enlève le dernier point, Entrée découpe.${busy ? ' · calcul…' : ''}`
+          : tool === 'lasso'
         ? 'Découpe — cliquez autour d’une partie du calque sélectionné. Entrée ou clic sur le 1er point pour découper, Échap pour annuler.'
         : 'Glissez un os pour le tourner (clé auto sur l’image courante). Maj+glisser : déplacer / pas de 15°. Ctrl+glisser : étirer (squash & stretch). Molette : zoom. Alt+glisser : déplacer la vue.';
 
@@ -375,7 +519,7 @@ export function Viewport() {
         onPointerUp={onPointerUp}
         onPointerLeave={() => setHover(null)}
         onWheel={onWheel}
-        onDoubleClick={() => tool === 'lasso' && finishLasso()}
+        onDoubleClick={() => (tool === 'lasso' ? finishLasso() : tool === 'wand' || tool === 'sam' ? finishSelection() : undefined)}
         data-testid="viewport"
       />
       <div className="viewport-hint">{hint}</div>

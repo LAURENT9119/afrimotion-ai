@@ -1,11 +1,15 @@
 import { useState } from 'react';
+import { CameraPanel } from './CameraPanel';
 import { EffectsPanel } from './EffectsPanel';
 import { LipSyncPanel } from './LipSyncPanel';
 import { PosesPanel } from './PosesPanel';
+import { SegmentPanel } from './SegmentPanel';
 import { getAlphaSampler, readImageFile } from '../core/images';
+import { removeBackground, resizeAsset, trimAsset } from '../core/cut';
 import { evaluateTrack as evalKeys } from '../core/interpolate';
 import { evaluateTrack } from '../core/interpolate';
 import { suggestMeshBones } from '../core/mesh';
+import { AMBIANCES, DEFAULT_LOOK } from '../core/look';
 import { PRESETS } from '../core/presets';
 import { boneLength, descendants } from '../core/rig';
 import { useEditor } from '../core/store';
@@ -39,6 +43,17 @@ export function Properties() {
   const st = project.settings;
   const [keepVolume, setKeepVolume] = useState(true);
   const [preset, setPreset] = useState(PRESETS[0].id);
+  const [tolerance, setTolerance] = useState(12);
+  const [scalePct, setScalePct] = useState(50);
+
+  const imageOp = (label: string, op: () => void) => {
+    try {
+      op();
+      s.setStatus(label);
+    } catch (err) {
+      s.setStatus((err as Error).message, 'error');
+    }
+  };
 
   const setDeform = (l: Layer, mode: 'rigid' | 'mesh') => {
     if (mode === 'rigid') return s.updateLayer(l.id, { deform: 'rigid' });
@@ -214,10 +229,121 @@ export function Properties() {
           <div className="row">
             <NumField label="X" value={layer.x} onChange={(v) => s.updateLayer(layer.id, { x: v })} />
             <NumField label="Y" value={layer.y} onChange={(v) => s.updateLayer(layer.id, { y: v })} />
+            <NumField label="Profondeur" value={layer.parallax ?? 1} step={0.05} min={0} max={10} onChange={(v) => s.updateLayer(layer.id, { parallax: Math.min(10, Math.max(0, v)) })} />
+          </div>
+          <div className="row">
+            <NumField label="Visible de l’image" value={(layer.from ?? 0) + 1} min={1} onChange={(v) => s.updateLayer(layer.id, { from: Math.max(0, Math.round(v) - 1) })} />
+            <NumField label="à l’image" value={(layer.to ?? st.durationFrames - 1) + 1} min={1} onChange={(v) => s.updateLayer(layer.id, { to: Math.max(0, Math.round(v) - 1) })} />
+            <NumField label="Fondu (images)" value={layer.fade ?? 0} min={0} onChange={(v) => s.updateLayer(layer.id, { fade: Math.max(0, Math.round(v)) })} />
           </div>
           <div className="row buttons">
             <button onClick={() => s.moveLayer(layer.id, 1)} title="Passer devant">↑ Devant</button>
             <button onClick={() => s.moveLayer(layer.id, -1)} title="Passer derrière">↓ Derrière</button>
+          </div>
+          <h4>Lumière et ombre</h4>
+          {(() => {
+            const asset0 = project.assets[layer.assetId];
+            const look = layer.look ?? { ...DEFAULT_LOOK, shadowGround: Math.round(layer.y + (asset0?.height ?? 0)) };
+            const setLook = (patch: Partial<typeof look>) => s.updateLayer(layer.id, { look: { ...look, ...patch } });
+            const amb = Object.entries(AMBIANCES).find(([, a]) => a.dark === look.toneDark && a.light === look.toneLight)?.[0] ?? '';
+            const setAmb = (key: string, all: boolean) => {
+              const a = AMBIANCES[key];
+              const patch = a ? { toneDark: a.dark, toneLight: a.light, toneAmount: a.amount } : { toneAmount: 0 };
+              const targets = all ? project.layers.filter((l) => /^Plan \d+/.test(l.name)) : [layer];
+              for (const l of targets) {
+                const base = l.look ?? { ...DEFAULT_LOOK, shadowGround: Math.round(l.y + (project.assets[l.assetId]?.height ?? 0)) };
+                s.updateLayer(l.id, { look: { ...base, ...patch } });
+              }
+            };
+            return (
+              <>
+                <div className="row">
+                  <label>
+                    Ambiance couleur
+                    <select value={amb} onChange={(e) => setAmb(e.target.value, false)} data-testid="ambiance">
+                      <option value="">— aucune —</option>
+                      {Object.entries(AMBIANCES).map(([k, a]) => (
+                        <option key={k} value={k}>{a.label}</option>
+                      ))}
+                    </select>
+                  </label>
+                  {/^Plan \d+/.test(layer.name) && amb && (
+                    <button onClick={() => setAmb(amb, true)} title="Même ambiance pour tous les plans de l'animatique">Tous les plans</button>
+                  )}
+                </div>
+                <div className="row">
+                  <label>
+                    Teinte
+                    <input type="color" value={look.tint} onChange={(e) => setLook({ tint: e.target.value })} />
+                  </label>
+                  <NumField label="Force" value={look.tintAmount} step={0.05} min={0} max={1} onChange={(v) => setLook({ tintAmount: Math.min(1, Math.max(0, v)) })} />
+                </div>
+                <div className="row">
+                  <label>
+                    Liseré
+                    <input type="color" value={look.rimColor} onChange={(e) => setLook({ rimColor: e.target.value })} />
+                  </label>
+                  <NumField label="Largeur px" value={look.rimWidth} min={0} max={100} onChange={(v) => setLook({ rimWidth: Math.max(0, v) })} />
+                  <NumField label="Lumière °" value={look.rimAngle} step={5} onChange={(v) => setLook({ rimAngle: v })} />
+                </div>
+                <div className="row">
+                  <NumField label="Ombre" value={look.shadow} step={0.05} min={0} max={1} onChange={(v) => setLook({ shadow: Math.min(1, Math.max(0, v)) })} />
+                  <NumField label="Sol (y)" value={look.shadowGround} onChange={(v) => setLook({ shadowGround: v })} />
+                  <NumField label="Longueur" value={look.shadowLength} step={0.05} min={0} max={5} onChange={(v) => setLook({ shadowLength: v })} />
+                  <NumField label="Pente" value={look.shadowSkew} step={0.1} onChange={(v) => setLook({ shadowSkew: v })} />
+                  <NumField label="Flou" value={look.shadowBlur} min={0} onChange={(v) => setLook({ shadowBlur: Math.max(0, v) })} />
+                </div>
+              </>
+            );
+          })()}
+          <h4>Préparer l’image (planche scannée)</h4>
+          <div className="row">
+            <label>
+              Tolérance fond {tolerance} %
+              <input type="range" min={2} max={40} value={tolerance} onChange={(e) => setTolerance(Number(e.target.value))} data-testid="bg-tolerance" />
+            </label>
+          </div>
+          <div className="row buttons">
+            <button
+              data-testid="remove-bg"
+              title="Rend transparent le papier autour du dessin (les blancs enfermés, yeux ou col, sont gardés)"
+              onClick={() =>
+                imageOp('Fond supprimé. Annulez (Ctrl+Z) si trop de dessin a disparu, puis baissez la tolérance.', () => {
+                  const a = removeBackground(project.assets[layer.assetId], tolerance / 100);
+                  s.replaceLayerAsset(layer.id, a);
+                })
+              }
+            >
+              Supprimer le fond
+            </button>
+            <button
+              data-testid="trim"
+              title="Recadre sur les pixels visibles (image plus légère, pivot plus juste)"
+              onClick={() =>
+                imageOp('Image recadrée.', () => {
+                  const r = trimAsset(project.assets[layer.assetId]);
+                  s.replaceLayerAsset(layer.id, r.asset, r.dx, r.dy);
+                })
+              }
+            >
+              Recadrer
+            </button>
+          </div>
+          <div className="row buttons">
+            <NumField label="Échelle %" value={scalePct} min={5} max={400} onChange={(v) => setScalePct(Math.min(400, Math.max(5, v)))} />
+            <button
+              data-testid="resize"
+              title="Redimensionne l’image autour de son centre"
+              onClick={() =>
+                imageOp(`Image mise à ${scalePct} %.`, () => {
+                  const src = project.assets[layer.assetId];
+                  const a = resizeAsset(src, scalePct / 100);
+                  s.replaceLayerAsset(layer.id, a, (src.width - a.width) / 2, (src.height - a.height) / 2);
+                })
+              }
+            >
+              Redimensionner
+            </button>
           </div>
           <h4>Dessins de remplacement</h4>
           <p className="hint">Pour changer de main, de bouche ou d’expression à une image donnée (comme en cut-out). Cliquez un dessin pour l’afficher à partir de l’image {frame + 1}.</p>
@@ -260,9 +386,11 @@ export function Properties() {
         </section>
       )}
 
+      <SegmentPanel />
       <PosesPanel />
       <LipSyncPanel />
       <EffectsPanel />
+      <CameraPanel />
 
       <section>
         <h3>Calques</h3>

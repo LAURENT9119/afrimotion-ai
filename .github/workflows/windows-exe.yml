@@ -1,0 +1,42 @@
+name: Application Windows (.exe)
+on:
+  push:
+    branches: [main, planches-pro, storyboard-exe]
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+      - run: npm ci
+      - run: npx tauri build
+      - uses: actions/upload-artifact@v4
+        with:
+          name: AfriMotion-Windows
+          path: |
+            src-tauri/target/release/bundle/nsis/*.exe
+            src-tauri/target/release/bundle/msi/*.msi
+          if-no-files-found: error
+      # version téléchargeable directement depuis l'onglet « Releases » du dépôt
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: windows-${{ github.ref_name }}
+          name: AfriMotion AI pour Windows (${{ github.ref_name }})
+          prerelease: true
+          body: |
+            Installateur Windows construit automatiquement à partir de la branche ${{ github.ref_name }} (${{ github.sha }}).
+            Téléchargez le fichier .exe, lancez-le, puis ouvrez « AfriMotion AI » depuis le menu Démarrer.
+            Windows peut afficher « Windows a protégé votre ordinateur » : l'installateur n'est pas encore signé. Cliquez sur « Informations complémentaires », puis « Exécuter quand même ».
+          files: |
+            src-tauri/target/release/bundle/nsis/*.exe
+            src-tauri/target/release/bundle/msi/*.msi
