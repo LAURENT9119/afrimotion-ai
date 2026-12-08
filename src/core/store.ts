@@ -21,7 +21,7 @@ import {
   type TrackProp,
 } from './types';
 
-export type Tool = 'select' | 'bone' | 'lasso' | 'pan';
+export type Tool = 'select' | 'bone' | 'lasso' | 'wand' | 'sam' | 'pan';
 
 const HISTORY_LIMIT = 100;
 
@@ -40,6 +40,12 @@ interface EditorState {
   onionSkin: boolean;
   /** Le viewport montre l'image à travers la caméra animée (comme à l'export). */
   cameraView: boolean;
+  /** Tolérance de la baguette magique (0–1). */
+  wandTolerance: number;
+  setWandTolerance: (v: number) => void;
+  /** État du modèle de découpe IA. */
+  samStatus: { state: 'absent' | 'loading' | 'ready' | 'error'; progress?: number; message?: string };
+  setSamStatus: (s: EditorState['samStatus']) => void;
   setCameraView: (v: boolean) => void;
   status: { text: string; kind: 'info' | 'error' } | null;
 
@@ -68,6 +74,8 @@ interface EditorState {
   setDrawingKey: (layerId: string, index: number) => void;
   deleteLayer: (id: string) => void;
   replaceLayerWithCut: (layerId: string, remainder: Asset, cut: Asset, cutX: number, cutY: number) => void;
+  /** Remplace un calque par ses pièces séparées (découpage automatique d'une planche). */
+  splitLayer: (layerId: string, pieces: { asset: Asset; x: number; y: number }[]) => void;
 
   // os
   addBone: (bone: Omit<Bone, 'id' | 'name'>) => string;
@@ -124,6 +132,8 @@ export const useEditor = create<EditorState>((set, get) => ({
   selectedBoneId: null,
   onionSkin: false,
   cameraView: false,
+  wandTolerance: 0.15,
+  samStatus: { state: 'absent' },
   status: null,
 
   commit: (fn) => {
@@ -170,7 +180,11 @@ export const useEditor = create<EditorState>((set, get) => ({
 
   addImageLayers: (assets) => {
     let lastId: string | null = null;
-    get().commit((p) => {
+    get().commit((p0) => {
+      // premier décor importé dans un projet vide : le projet prend son format (pair, pour le H.264)
+      const first = assets[0];
+      const adopt = p0.layers.length === 0 && first && first.width >= 640 && first.height >= 360 && first.width <= 4096 && first.height <= 4096 && first.width >= first.height;
+      const p = adopt ? { ...p0, settings: { ...p0.settings, width: first.width & ~1, height: first.height & ~1 } } : p0;
       const next = { ...p, assets: { ...p.assets }, layers: [...p.layers] };
       for (const a of assets) {
         next.assets[a.id] = a;
@@ -252,6 +266,30 @@ export const useEditor = create<EditorState>((set, get) => ({
   deleteLayer: (id) => {
     get().commit((p) => ({ ...p, layers: p.layers.filter((l) => l.id !== id) }));
     if (get().selectedLayerId === id) set({ selectedLayerId: null });
+  },
+  splitLayer: (layerId, pieces) => {
+    get().commit((p) => {
+      const i = p.layers.findIndex((l) => l.id === layerId);
+      if (i < 0 || !pieces.length) return p;
+      const src = p.layers[i];
+      const layers = [...p.layers];
+      layers.splice(
+        i,
+        1,
+        ...pieces.map((pc, n) => ({
+          id: uid('layer'),
+          name: `${src.name} ${n + 1}`,
+          assetId: pc.asset.id,
+          x: src.x + pc.x,
+          y: src.y + pc.y,
+          boneId: src.boneId,
+          visible: true,
+          ...(src.parallax !== undefined ? { parallax: src.parallax } : {}),
+        })),
+      );
+      return { ...p, assets: { ...p.assets, ...Object.fromEntries(pieces.map((pc) => [pc.asset.id, pc.asset])) }, layers };
+    });
+    set({ selectedLayerId: null });
   },
   replaceLayerWithCut: (layerId, remainder, cut, cutX, cutY) => {
     const newId = uid('layer');
@@ -431,6 +469,8 @@ export const useEditor = create<EditorState>((set, get) => ({
     }),
   setOnionSkin: (onionSkin) => set({ onionSkin }),
   setCameraView: (cameraView) => set({ cameraView }),
+  setWandTolerance: (wandTolerance) => set({ wandTolerance }),
+  setSamStatus: (samStatus) => set({ samStatus }),
   setStatus: (text, kind = 'info') => set({ status: { text, kind } }),
 }));
 

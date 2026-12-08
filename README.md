@@ -22,7 +22,9 @@ Utilisez Chrome ou Edge pour l'export MP4 (WebCodecs). C'est aussi le moteur de 
 | Étape | Fonction |
 |---|---|
 | Import | PNG, JPEG, WebP, PSD avec calques ; vérification du type, de la taille et du décodage |
-| Découpe | Lasso manuel (outil **Découpe**, `L`) : la pièce devient un calque, l'image d'origine est conservée |
+| Découpe | **Lasso** (`L`), **baguette magique** par couleur (`W`), **découpe IA SAM 2** (`S`, voir plus bas) : la pièce devient un calque, l'image d'origine est conservée |
+| Planches scannées | **Supprimer le fond** (papier blanc, lignes de guide), **Recadrer**, **Redimensionner** ; **Séparer les pièces** : chaque dessin isolé d'une planche devient un calque à sa place |
+| Caméra | **Caméra 2D animée** (travelling, zoom, roulis) avec **profondeur** par calque pour la parallaxe ; case **Vue caméra** pour voir le cadrage exporté |
 | Rig | Outil **Os** (`B`) : os hiérarchiques, pivot et extrémité, calques liés à un os |
 | Animation | Glisser un os = rotation avec clé auto ; Maj+glisser = déplacement ou pas de 15° ; interpolation linéaire, accélération/décélération ou constante ; pelure d'oignon |
 | Lecture | À la fréquence du projet (12, 24, 25, 30, 60 i/s) |
@@ -52,6 +54,16 @@ Le bouton **Démo saut** charge un personnage déjà découpé et riggé qui sau
 
 Raccourcis : `Espace` lecture, `←`/`→` image par image, `K` poser une clé, `Ctrl+Z` / `Ctrl+Maj+Z`, `Ctrl+S`, `Suppr`.
 
+### Découpe IA (SAM 2)
+
+L'IA ne dessine pas et n'anime pas : elle propose un contour, l'artiste corrige et valide.
+
+- Modèle : Segment Anything 2.1 Hiera Tiny (Meta, licence Apache 2.0), au format ONNX.
+- Exécution : en local dans l'application avec onnxruntime-web (carte graphique via WebGPU, sinon processeur). Aucune image n'est envoyée.
+- Installation : bouton **Télécharger** dans le panneau *Découpage automatique* (une fois, puis gardé en cache), ou choix de deux fichiers locaux `encoder.onnx` et `decoder.onnx`.
+- Usage : outil **✨ Découpe IA**, clic sur la forme (point vert), Ctrl+clic pour exclure (point rouge), Entrée pour découper.
+- Script : `window.afrimotion` donne accès aux mêmes commandes depuis la console pour automatiser une mise en place répétitive.
+
 ## Organisation du code
 
 ```
@@ -73,6 +85,6 @@ Le cœur (`src/core`) ne dépend pas de React : il pourra être réutilisé par 
 ## Suite prévue
 
 1. Emballage Tauri pour Windows.
-2. Service Python local (FastAPI) + segmentation SAM 2 pour proposer les masques à corriger.
+2. Service Python local (FastAPI) pour les modèles plus lourds ; SAM 2 tourne déjà dans l'éditeur.
 3. Déformation par maillage aux articulations.
 4. Test sur un corpus de dessins d'artistes partenaires.

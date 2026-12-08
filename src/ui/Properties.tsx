@@ -3,6 +3,7 @@ import { CameraPanel } from './CameraPanel';
 import { EffectsPanel } from './EffectsPanel';
 import { LipSyncPanel } from './LipSyncPanel';
 import { PosesPanel } from './PosesPanel';
+import { SegmentPanel } from './SegmentPanel';
 import { getAlphaSampler, readImageFile } from '../core/images';
 import { removeBackground, resizeAsset, trimAsset } from '../core/cut';
 import { evaluateTrack as evalKeys } from '../core/interpolate';
@@ -323,6 +324,7 @@ export function Properties() {
         </section>
       )}
 
+      <SegmentPanel />
       <PosesPanel />
       <LipSyncPanel />
       <EffectsPanel />
