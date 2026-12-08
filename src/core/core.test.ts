@@ -40,6 +40,7 @@ function armProject(): Project {
   p.settings.motionBlur = 0;
   p.effects = [];
   p.poses = [];
+  p.audio = null;
   p.bones = [
     { id: 'upper', name: 'Bras', parentId: null, headX: 100, headY: 100, tailX: 200, tailY: 100, spring: null },
     { id: 'lower', name: 'Avant-bras', parentId: 'upper', headX: 200, headY: 100, tailX: 300, tailY: 100, spring: null },

@@ -109,6 +109,17 @@ export interface Project {
   effects?: Effect[];
   /** Bibliothèque d'expressions et de poses enregistrées. */
   poses?: Pose[];
+  /** Piste son (dialogue) pour la synchronisation labiale et l'export. */
+  audio?: ProjectAudio | null;
+}
+
+export interface ProjectAudio {
+  name: string;
+  dataUrl: string;
+  /** Image à laquelle le son commence. */
+  offsetFrame: number;
+  /** Durée en secondes. */
+  duration: number;
 }
 
 /** Pose enregistrée (ex. expression « Joie ») : valeurs d'os et dessins de remplacement. */

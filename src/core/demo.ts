@@ -381,6 +381,58 @@ export function demoEmotions(): Project {
       for (let i = 0; i <= 8; i++) c.lineTo(25 + i * 10, i % 2 ? 32 : 44);
       c.stroke();
     }),
+    // bouches phonétiques pour la synchro labiale
+    mouth('m_entrouverte', 'Bouche entrouverte', (c) => {
+      c.fillStyle = lips;
+      c.beginPath();
+      c.moveTo(35, 33);
+      c.quadraticCurveTo(65, 28, 95, 33);
+      c.quadraticCurveTo(65, 48, 35, 33);
+      c.closePath();
+      c.fill();
+      c.stroke();
+    }),
+    mouth('m_a', 'Bouche ouverte (a)', (c) => {
+      c.fillStyle = lips;
+      c.beginPath();
+      c.moveTo(28, 24);
+      c.quadraticCurveTo(65, 18, 102, 24);
+      c.quadraticCurveTo(95, 66, 65, 66);
+      c.quadraticCurveTo(35, 66, 28, 24);
+      c.closePath();
+      c.fill();
+      c.stroke();
+      c.fillStyle = '#c2410c';
+      c.beginPath();
+      c.ellipse(65, 56, 18, 7, 0, 0, Math.PI * 2);
+      c.fill();
+    }),
+    mouth('m_i', 'Bouche étirée (i)', (c) => {
+      c.fillStyle = lips;
+      c.beginPath();
+      c.moveTo(18, 32);
+      c.quadraticCurveTo(65, 24, 112, 32);
+      c.quadraticCurveTo(65, 50, 18, 32);
+      c.closePath();
+      c.fill();
+      c.stroke();
+      c.fillStyle = '#fff';
+      c.fillRect(34, 29, 62, 5);
+    }),
+    mouth('m_o', 'Bouche O', (c) => {
+      c.fillStyle = lips;
+      c.beginPath();
+      c.ellipse(65, 36, 15, 19, 0, 0, Math.PI * 2);
+      c.fill();
+      c.stroke();
+    }),
+    mouth('m_m', 'Bouche fermée (m)', (c) => {
+      c.lineWidth = 6;
+      c.beginPath();
+      c.moveTo(40, 36);
+      c.quadraticCurveTo(65, 32, 90, 36);
+      c.stroke();
+    }),
   ];
 
   const tail = draw(40, 150, (ctx) => {

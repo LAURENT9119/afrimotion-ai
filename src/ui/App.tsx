@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { evaluateTrack } from '../core/interpolate';
+import { playFrom, stopAudio } from '../core/audio';
 import { autosave, loadAutosave } from '../core/persist';
 import { useEditor } from '../core/store';
 import type { Project } from '../core/types';
@@ -37,14 +38,24 @@ export function App() {
     let raf = 0;
     const start = performance.now();
     const f0 = useEditor.getState().frame;
+    const { audio, settings } = useEditor.getState().project;
+    if (audio) playFrom(audio, f0, settings.fps).catch(() => undefined);
+    let lastFrame = f0;
     const tick = (now: number) => {
       const { project, setFrame } = useEditor.getState();
       const { fps, durationFrames } = project.settings;
-      setFrame((f0 + Math.floor(((now - start) / 1000) * fps)) % durationFrames);
+      const f = (f0 + Math.floor(((now - start) / 1000) * fps)) % durationFrames;
+      // bouclage : on relance le son au début
+      if (f < lastFrame && project.audio) playFrom(project.audio, f, fps).catch(() => undefined);
+      lastFrame = f;
+      setFrame(f);
       raf = requestAnimationFrame(tick);
     };
     raf = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(raf);
+    return () => {
+      cancelAnimationFrame(raf);
+      stopAudio();
+    };
   }, [s.playing]);
 
   // raccourcis clavier

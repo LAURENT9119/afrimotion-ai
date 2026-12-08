@@ -1,4 +1,5 @@
-import { useRef } from 'react';
+import { useEffect, useRef } from 'react';
+import { decodeAudio } from '../core/audio';
 import { INTERP_LABELS, evaluateTrack } from '../core/interpolate';
 import { useEditor } from '../core/store';
 import { INTERPS, TRACK_PROPS, type Interp } from '../core/types';
@@ -8,6 +9,41 @@ export function Timeline() {
   const { project, frame, playing, selectedBoneId } = s;
   const { durationFrames, fps } = project.settings;
   const rulerRef = useRef<HTMLDivElement>(null);
+  const waveRef = useRef<HTMLCanvasElement>(null);
+  const audio = project.audio;
+
+  // forme d'onde du dialogue sous la règle, pour caler les clés sur la voix
+  useEffect(() => {
+    const c = waveRef.current;
+    if (!c) return;
+    const ctx = c.getContext('2d')!;
+    const W = (c.width = 1200);
+    const H = (c.height = 34);
+    ctx.clearRect(0, 0, W, H);
+    if (!audio) return;
+    let cancelled = false;
+    decodeAudio(audio.dataUrl)
+      .then((buf) => {
+        if (cancelled) return;
+        const data = buf.getChannelData(0);
+        const total = durationFrames / fps; // secondes couvertes par la règle
+        ctx.fillStyle = '#38bdf8';
+        for (let x = 0; x < W; x++) {
+          const t0 = (x / W) * total - audio.offsetFrame / fps;
+          const t1 = ((x + 1) / W) * total - audio.offsetFrame / fps;
+          const a = Math.max(0, Math.floor(t0 * buf.sampleRate));
+          const b = Math.min(data.length, Math.floor(t1 * buf.sampleRate));
+          let peak = 0;
+          for (let i = a; i < b; i += 8) peak = Math.max(peak, Math.abs(data[i]));
+          const h = Math.min(1, peak * 1.4) * (H - 4);
+          ctx.fillRect(x, (H - h) / 2, 1, h);
+        }
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [audio, durationFrames, fps]);
   const scrubbing = useRef(false);
 
   const keyFramesOf = (boneId: string) => {
@@ -79,6 +115,7 @@ export function Timeline() {
         onPointerUp={() => (scrubbing.current = false)}
         data-testid="ruler"
       >
+        <canvas ref={waveRef} className="wave" />
         {Array.from({ length: durationFrames }, (_, f) =>
           f % fps === 0 ? (
             <span key={f} className="tick major" style={{ left: `${(f / durationFrames) * 100}%` }}>
