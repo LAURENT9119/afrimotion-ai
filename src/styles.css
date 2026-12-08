@@ -33,14 +33,19 @@ input[type='color'] { width: 44px; padding: 0; height: 28px; }
 
 .app { display: grid; grid-template-rows: auto auto 1fr auto auto; height: 100%; }
 .topbar { display: flex; align-items: center; gap: 14px; padding: 8px 12px; background: var(--panel); border-bottom: 1px solid var(--line); flex-wrap: wrap; }
-.brand { font-size: 16px; letter-spacing: 0.3px; }
-.brand span { color: var(--accent); margin-left: 3px; }
+.brand { display: flex; align-items: center; gap: 8px; }
+.brand strong { display: block; font-size: 16px; letter-spacing: 0.3px; line-height: 1.1; }
+.brand strong span { color: var(--accent); margin-left: 3px; }
+.brand small { display: block; color: var(--muted); font-size: 10px; letter-spacing: 1px; text-transform: uppercase; }
+button.help { background: #1e3a8a; border-color: #3b82f6; color: #fff; }
 .group { display: flex; gap: 4px; align-items: center; }
 .group.right { margin-left: auto; }
 .busy { color: #fbbf24; margin-right: 6px; }
 .banner { background: #422006; color: #fde68a; padding: 8px 12px; display: flex; gap: 10px; align-items: center; }
 
 .workspace { display: grid; grid-template-columns: 1fr 280px; min-height: 0; grid-row: 3; }
+.stage { position: relative; min-height: 0; display: grid; }
+.stage > .viewport { grid-area: 1 / 1; }
 .viewport { position: relative; overflow: hidden; min-height: 0; }
 .viewport canvas { display: block; touch-action: none; }
 .viewport-hint { position: absolute; left: 10px; bottom: 8px; right: 60px; color: #d4d4d8; background: rgba(0, 0, 0, 0.55); padding: 4px 8px; border-radius: 6px; font-size: 12px; pointer-events: none; }
@@ -103,3 +108,29 @@ label.keyed input { border-color: #f59e0b; box-shadow: 0 0 0 1px #f59e0b inset; 
 .swatches { display: flex; flex-wrap: wrap; gap: 4px; margin: 4px 0 8px; }
 .swatch { width: 22px; height: 22px; padding: 0; border-radius: 4px; border: 2px solid transparent; }
 .swatch.active { border-color: #fff; }
+
+/* accueil */
+.welcome { grid-area: 1 / 1; z-index: 5; display: grid; place-items: center; background: radial-gradient(circle at 70% 20%, rgba(249,115,22,0.25), transparent 55%), rgba(24,24,27,0.96); }
+.welcome-card { text-align: center; max-width: 760px; padding: 24px; }
+.welcome h1 { font-size: 40px; margin: 10px 0 0; letter-spacing: 1px; }
+.welcome h1 span { color: var(--accent); margin-left: 6px; }
+.welcome .tagline { color: var(--muted); margin: 4px 0; font-size: 15px; }
+.welcome .creator { color: #fdba74; letter-spacing: 3px; text-transform: uppercase; font-size: 12px; margin: 0 0 22px; }
+.welcome-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+button.big { padding: 14px; font-size: 15px; text-align: left; border-radius: 10px; }
+button.big small { display: block; color: inherit; opacity: 0.75; font-size: 12px; margin-top: 3px; }
+button.link { background: none; border: none; color: #93c5fd; margin-top: 16px; font-size: 14px; }
+
+/* guide */
+.modal-back { position: fixed; inset: 0; background: rgba(0,0,0,0.6); display: grid; place-items: center; z-index: 50; }
+.modal { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 20px 60px rgba(0,0,0,0.5); }
+.modal.guide { display: grid; grid-template-columns: 230px 1fr; width: min(900px, 94vw); height: min(560px, 90vh); overflow: hidden; }
+.guide aside { background: var(--panel2); padding: 14px; display: flex; flex-direction: column; gap: 4px; }
+.guide aside button { text-align: left; background: none; border-color: transparent; }
+.guide aside button.active { background: var(--accent2); }
+.guide-brand { display: flex; gap: 10px; align-items: center; margin-bottom: 12px; }
+.guide-brand small { display: block; color: #fdba74; font-size: 11px; }
+.guide section { padding: 20px 26px; overflow: auto; font-size: 14px; line-height: 1.55; }
+.guide h2 { margin-top: 0; }
+.guide li { margin-bottom: 8px; }
+.guide .tip { background: #1f2937; border-left: 3px solid #fbbf24; padding: 8px 12px; border-radius: 4px; }

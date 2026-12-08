@@ -1,8 +1,7 @@
 import { useState } from 'react';
-import { resizeAsset } from '../core/cut';
-import { ensureImages } from '../core/images';
 import { DEFAULT_SAM_SOURCE, SamEngine, getSam, setSam } from '../core/sam';
-import { assetRGBA, cropPanels, detectPanels, splitPieces } from '../core/segment';
+import { splitPieces } from '../core/segment';
+import { animaticFromAsset } from './storyboard';
 import { useEditor } from '../core/store';
 
 /** Découpage automatique : pièces séparées, baguette magique et IA de segmentation SAM 2 (locale). */
@@ -15,19 +14,7 @@ export function SegmentPanel() {
   const makeAnimatic = async () => {
     if (!layer) return;
     try {
-      const src = s.project.assets[layer.assetId];
-      const im = assetRGBA(src);
-      const panels = detectPanels(im.data, im.width, im.height);
-      if (!panels.length) throw new Error('Aucune case trouvée : le storyboard doit avoir des cases encadrées.');
-      const crops = cropPanels(src, panels);
-      await ensureImages(crops);
-      const W = 1920, H = 1080;
-      const shots = crops.map((a) => ({ asset: resizeAsset(a, Math.max(W / a.width, H / a.height)), seconds: shotSeconds }));
-      shots.forEach((sh, i) => (sh.asset.name = `Plan ${i + 1}`));
-      await ensureImages(shots.map((x) => x.asset));
-      s.buildAnimatic(layer.id, shots, { width: W, height: H });
-      s.setCameraView(true);
-      s.setStatus(`${shots.length} cases trouvées : animatique de ${shots.length} plans (${Math.round(shots.length * shotSeconds)} s). Réglez la durée de chaque plan dans ses propriétés.`);
+      await animaticFromAsset(s.project.assets[layer.assetId], layer.id, shotSeconds);
     } catch (err) {
       s.setStatus((err as Error).message, 'error');
     }

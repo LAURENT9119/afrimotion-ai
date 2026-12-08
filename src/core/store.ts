@@ -40,6 +40,9 @@ interface EditorState {
   onionSkin: boolean;
   /** Le viewport montre l'image à travers la caméra animée (comme à l'export). */
   cameraView: boolean;
+  /** Chapitre du guide ouvert (null = fermé). */
+  guide: string | null;
+  setGuide: (g: string | null) => void;
   /** Tolérance de la baguette magique (0–1). */
   wandTolerance: number;
   /** Pot de peinture : couleur et fermeture des trous du trait (px). */
@@ -138,6 +141,7 @@ export const useEditor = create<EditorState>((set, get) => ({
   selectedBoneId: null,
   onionSkin: false,
   cameraView: false,
+  guide: null,
   wandTolerance: 0.15,
   paintColor: '#e8b48a',
   paintGap: 2,
@@ -514,6 +518,7 @@ export const useEditor = create<EditorState>((set, get) => ({
     }),
   setOnionSkin: (onionSkin) => set({ onionSkin }),
   setCameraView: (cameraView) => set({ cameraView }),
+  setGuide: (guide) => set({ guide }),
   setWandTolerance: (wandTolerance) => set({ wandTolerance }),
   setPaint: (patch) => set(patch),
   setSamStatus: (samStatus) => set({ samStatus }),

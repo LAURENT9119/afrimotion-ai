@@ -26,14 +26,32 @@
   },
   "bundle": {
     "active": true,
-    "targets": ["nsis", "msi"],
-    "publisher": "AfriMotion",
+    "targets": [
+      "nsis",
+      "msi"
+    ],
+    "publisher": "LAURENT",
     "shortDescription": "Animation 2D cut-out assistée",
     "longDescription": "AfriMotion AI : découpe, rig, animation cartoon, expressions, synchro labiale, effets et export MP4.",
-    "icon": ["icons/32x32.png", "icons/128x128.png", "icons/128x128@2x.png", "icons/icon.icns", "icons/icon.ico"],
+    "icon": [
+      "icons/32x32.png",
+      "icons/128x128.png",
+      "icons/128x128@2x.png",
+      "icons/icon.icns",
+      "icons/icon.ico"
+    ],
     "windows": {
-      "webviewInstallMode": { "type": "embedBootstrapper" },
-      "nsis": { "languages": ["French", "English"], "displayLanguageSelector": false }
-    }
+      "webviewInstallMode": {
+        "type": "embedBootstrapper"
+      },
+      "nsis": {
+        "languages": [
+          "French",
+          "English"
+        ],
+        "displayLanguageSelector": false
+      }
+    },
+    "copyright": "© 2026 LAURENT — AfriMotion AI"
   }
 }
