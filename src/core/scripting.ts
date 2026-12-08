@@ -1,5 +1,8 @@
 import { cutPolygon, removeBackground, resizeAsset, trimAsset } from './cut';
 import { ensureImages, getImage } from './images';
+import { renderScene } from './render';
+import { getSam } from './sam';
+import * as segment from './segment';
 import { useEditor } from './store';
 
 /**
@@ -19,5 +22,16 @@ export function installScripting() {
     trimAsset,
     ensureImages,
     getImage,
+    ...segment,
+    /** Rend une image du film (comme à l'export) et renvoie un PNG en data URL. */
+    renderFrame(frame: number, opts: { camera?: boolean; motionBlur?: boolean } = {}) {
+      const p = useEditor.getState().project;
+      const c = document.createElement('canvas');
+      c.width = p.settings.width;
+      c.height = p.settings.height;
+      renderScene(c.getContext('2d')!, p, { frame, camera: opts.camera ?? true, motionBlur: opts.motionBlur ?? false });
+      return c.toDataURL('image/png');
+    },
+    getSam,
   };
 }
