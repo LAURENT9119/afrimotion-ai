@@ -21,7 +21,7 @@ import {
   type TrackProp,
 } from './types';
 
-export type Tool = 'select' | 'bone' | 'lasso' | 'wand' | 'sam' | 'pan';
+export type Tool = 'select' | 'bone' | 'lasso' | 'wand' | 'sam' | 'paint' | 'pan';
 
 const HISTORY_LIMIT = 100;
 
@@ -42,6 +42,10 @@ interface EditorState {
   cameraView: boolean;
   /** Tolérance de la baguette magique (0–1). */
   wandTolerance: number;
+  /** Pot de peinture : couleur et fermeture des trous du trait (px). */
+  paintColor: string;
+  paintGap: number;
+  setPaint: (patch: { paintColor?: string; paintGap?: number }) => void;
   setWandTolerance: (v: number) => void;
   /** État du modèle de découpe IA. */
   samStatus: { state: 'absent' | 'loading' | 'ready' | 'error'; progress?: number; message?: string };
@@ -74,6 +78,8 @@ interface EditorState {
   setDrawingKey: (layerId: string, index: number) => void;
   deleteLayer: (id: string) => void;
   replaceLayerWithCut: (layerId: string, remainder: Asset, cut: Asset, cutX: number, cutY: number) => void;
+  /** Animatique : chaque case du storyboard devient un plan plein cadre, à la suite. */
+  buildAnimatic: (sheetLayerId: string | null, shots: { asset: Asset; seconds: number }[], size: { width: number; height: number }) => void;
   /** Remplace un calque par ses pièces séparées (découpage automatique d'une planche). */
   splitLayer: (layerId: string, pieces: { asset: Asset; x: number; y: number }[]) => void;
 
@@ -133,6 +139,8 @@ export const useEditor = create<EditorState>((set, get) => ({
   onionSkin: false,
   cameraView: false,
   wandTolerance: 0.15,
+  paintColor: '#e8b48a',
+  paintGap: 2,
   samStatus: { state: 'absent' },
   status: null,
 
@@ -266,6 +274,43 @@ export const useEditor = create<EditorState>((set, get) => ({
   deleteLayer: (id) => {
     get().commit((p) => ({ ...p, layers: p.layers.filter((l) => l.id !== id) }));
     if (get().selectedLayerId === id) set({ selectedLayerId: null });
+  },
+  buildAnimatic: (sheetLayerId, shots, size) => {
+    get().commit((p0) => {
+      const p = { ...p0, settings: { ...p0.settings, width: size.width, height: size.height } };
+      const fps = p.settings.fps;
+      let t = 0;
+      const layers = p.layers.filter((l) => l.id !== sheetLayerId);
+      const cam = emptyCamera();
+      shots.forEach((s, i) => {
+        const len = Math.max(1, Math.round(s.seconds * fps));
+        layers.push({
+          id: uid('layer'),
+          name: `Plan ${i + 1}`,
+          assetId: s.asset.id,
+          x: Math.round((size.width - s.asset.width) / 2),
+          y: Math.round((size.height - s.asset.height) / 2),
+          boneId: null,
+          visible: true,
+          from: t,
+          to: t + len - 1,
+        });
+        // léger travelling avant sur chaque plan, alterné, pour que l'animatique respire
+        const dir = i % 2 ? -1 : 1;
+        cam.zoom = setKey(setKey(cam.zoom, t, 1, 'linear'), t + len - 1, 1.06, 'constant');
+        cam.x = setKey(setKey(cam.x, t, size.width / 2, 'linear'), t + len - 1, size.width / 2 + dir * 18, 'constant');
+        cam.y = setKey(cam.y, t, size.height / 2, 'constant');
+        t += len;
+      });
+      return {
+        ...p,
+        settings: { ...p.settings, durationFrames: Math.max(1, t) },
+        assets: { ...p.assets, ...Object.fromEntries(shots.map((s) => [s.asset.id, s.asset])) },
+        layers,
+        camera: cam,
+      };
+    });
+    set({ selectedLayerId: null, frame: 0 });
   },
   splitLayer: (layerId, pieces) => {
     get().commit((p) => {
@@ -470,6 +515,7 @@ export const useEditor = create<EditorState>((set, get) => ({
   setOnionSkin: (onionSkin) => set({ onionSkin }),
   setCameraView: (cameraView) => set({ cameraView }),
   setWandTolerance: (wandTolerance) => set({ wandTolerance }),
+  setPaint: (patch) => set(patch),
   setSamStatus: (samStatus) => set({ samStatus }),
   setStatus: (text, kind = 'info') => set({ status: { text, kind } }),
 }));

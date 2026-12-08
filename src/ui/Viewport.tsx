@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { cameraMatrix, hasCamera } from '../core/camera';
 import { cutPolygon, isOpaqueAt } from '../core/cut';
 import { getSam, type SamPoint } from '../core/sam';
-import { assetRGBA, closeMask, combineMasks, cutMask, maskArea, wandSelect, type Mask } from '../core/segment';
+import { assetRGBA, closeMask, combineMasks, cutMask, maskArea, paintAsset, wandSelect, type Mask } from '../core/segment';
 import { effectBounds } from '../core/effects';
 import { onImagesLoaded } from '../core/images';
 import { evaluateTrack } from '../core/interpolate';
@@ -224,6 +224,7 @@ export function Viewport() {
     for (let i = project.layers.length - 1; i >= 0; i--) {
       const l = project.layers[i];
       if (!l.visible) continue;
+      if (!rigMode && ((l.from !== undefined && frame < l.from) || (l.to !== undefined && frame > l.to))) continue;
       const [lx, ly] = apply(invert(layerTransform(project, l.id, pose)), wx, wy);
       if (isOpaqueAt(project.assets[l.assetId], lx, ly)) return l.id;
     }
@@ -318,6 +319,23 @@ export function Viewport() {
       return;
     }
     if (e.button !== 0) return;
+
+    if (tool === 'paint') {
+      const id = pickLayer(wx, wy) ?? selectedLayerId;
+      const layer = project.layers.find((l) => l.id === id);
+      if (!layer) return st.setStatus('Cliquez sur un dessin pour le colorier.', 'error');
+      const pose = computePose(project, frame);
+      const [lx, ly] = apply(invert(layerTransform(project, layer.id, pose)), wx, wy);
+      try {
+        const { asset, painted } = paintAsset(project.assets[layer.assetId], lx, ly, st.paintColor, st.paintGap);
+        st.replaceLayerAsset(layer.id, asset);
+        useEditor.setState({ selectedLayerId: layer.id, selectedBoneId: null });
+        st.setStatus(`${painted} px coloriés. Ctrl+Z pour annuler ; augmentez « fermer les trous » si la couleur déborde.`);
+      } catch (err) {
+        st.setStatus((err as Error).message, 'error');
+      }
+      return;
+    }
 
     if (tool === 'wand' || tool === 'sam') {
       const layer = project.layers.find((l) => l.id === selectedLayerId);
@@ -481,7 +499,9 @@ export function Viewport() {
   const hint =
     tool === 'bone'
       ? "Mode rig (pose de repos) — glissez pour créer un os. Sélectionnez un os puis partez de son extrémité pour créer un enfant."
-      : tool === 'wand'
+      : tool === 'paint'
+        ? 'Pot de peinture — cliquez dans une zone fermée par le trait : la couleur se pose sous le crayon (ombres gardées). Couleur et « fermer les trous » dans le panneau de droite.'
+        : tool === 'wand'
         ? 'Baguette magique — cliquez une zone de couleur du calque sélectionné. Maj+clic ajoute, Ctrl+clic retire, Entrée découpe, Échap annule.'
         : tool === 'sam'
           ? `Découpe IA (SAM 2) — cliquez sur la forme : l’IA propose le contour. Ctrl+clic exclut une zone, Retour arrière enlève le dernier point, Entrée découpe.${busy ? ' · calcul…' : ''}`

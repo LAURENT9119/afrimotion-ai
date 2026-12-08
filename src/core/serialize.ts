@@ -121,6 +121,8 @@ export function parseProject(text: string): Project {
       drawingKeys: keys(l.drawingKeys, `layers[${i}].drawingKeys`).map((k) => ({ ...k, value: Math.max(0, Math.round(k.value)), interp: 'constant' as const })),
       meshBones: Array.isArray(l.meshBones) ? l.meshBones.filter((id: unknown) => typeof id === 'string' && boneIds.has(id)) : [],
       ...(l.parallax !== undefined ? { parallax: num(l.parallax, `layers[${i}].parallax`, 0, 10) } : {}),
+      ...(l.from !== undefined ? { from: Math.round(num(l.from, `layers[${i}].from`, 0, 1e6)) } : {}),
+      ...(l.to !== undefined ? { to: Math.round(num(l.to, `layers[${i}].to`, 0, 1e6)) } : {}),
     });
   }
 

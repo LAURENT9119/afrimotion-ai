@@ -24,6 +24,8 @@ Utilisez Chrome ou Edge pour l'export MP4 (WebCodecs). C'est aussi le moteur de 
 | Import | PNG, JPEG, WebP, PSD avec calques ; vérification du type, de la taille et du décodage |
 | Découpe | **Lasso** (`L`), **baguette magique** par couleur (`W`), **découpe IA SAM 2** (`S`, voir plus bas) : la pièce devient un calque, l'image d'origine est conservée |
 | Planches scannées | **Supprimer le fond** (papier blanc, lignes de guide), **Recadrer**, **Redimensionner** ; **Séparer les pièces** : chaque dessin isolé d'une planche devient un calque à sa place |
+| Storyboard | **Créer les plans** : les cases d'une planche de storyboard (grille ou feuille « CUT / PICTURE / ACTION ») sont trouvées automatiquement et deviennent les plans d'une animatique, avec durée réglable et léger travelling |
+| Couleur | **Pot de peinture** (`P`) : colorie une zone fermée par le trait, sous le crayon (ombres gardées), avec fermeture des petits trous |
 | Caméra | **Caméra 2D animée** (travelling, zoom, roulis) avec **profondeur** par calque pour la parallaxe ; case **Vue caméra** pour voir le cadrage exporté |
 | Rig | Outil **Os** (`B`) : os hiérarchiques, pivot et extrémité, calques liés à un os |
 | Animation | Glisser un os = rotation avec clé auto ; Maj+glisser = déplacement ou pas de 15° ; interpolation linéaire, accélération/décélération ou constante ; pelure d'oignon |
@@ -64,6 +66,10 @@ L'IA ne dessine pas et n'anime pas : elle propose un contour, l'artiste corrige 
 - Usage : outil **✨ Découpe IA**, clic sur la forme (point vert), Ctrl+clic pour exclure (point rouge), Entrée pour découper.
 - Script : `window.afrimotion` donne accès aux mêmes commandes depuis la console pour automatiser une mise en place répétitive.
 
+## Application Windows
+
+`npm run exe` construit l'installateur Windows (Tauri 2, WebView2) ; GitHub Actions le construit à chaque envoi (workflow « Application Windows (.exe) ») et le met en téléchargement dans l'onglet *Actions*. `npm run desktop` lance la fenêtre native en développement.
+
 ## Organisation du code
 
 ```
@@ -84,7 +90,7 @@ Le cœur (`src/core`) ne dépend pas de React : il pourra être réutilisé par 
 
 ## Suite prévue
 
-1. Emballage Tauri pour Windows.
+1. Signature de l'installateur Windows et mises à jour automatiques.
 2. Service Python local (FastAPI) pour les modèles plus lourds ; SAM 2 tourne déjà dans l'éditeur.
 3. Déformation par maillage aux articulations.
 4. Test sur un corpus de dessins d'artistes partenaires.

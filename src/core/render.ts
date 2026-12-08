@@ -114,6 +114,7 @@ export function drawLayers(
   for (const e of effects) if (!e.front) withCam(1, () => drawEffect(ctx, e, frame!, project.settings.fps));
   for (const layer of project.layers) {
     if (!layer.visible) continue;
+    if (drawingFrame !== null && ((layer.from !== undefined && drawingFrame < layer.from) || (layer.to !== undefined && drawingFrame > layer.to))) continue;
     withCam(layer.parallax, () => drawLayer(layer));
   }
   for (const e of effects) if (e.front) withCam(1, () => drawEffect(ctx, e, frame!, project.settings.fps));

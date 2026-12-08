@@ -1,5 +1,8 @@
+import { useState } from 'react';
+import { resizeAsset } from '../core/cut';
+import { ensureImages } from '../core/images';
 import { DEFAULT_SAM_SOURCE, SamEngine, getSam, setSam } from '../core/sam';
-import { splitPieces } from '../core/segment';
+import { assetRGBA, cropPanels, detectPanels, splitPieces } from '../core/segment';
 import { useEditor } from '../core/store';
 
 /** Découpage automatique : pièces séparées, baguette magique et IA de segmentation SAM 2 (locale). */
@@ -7,6 +10,28 @@ export function SegmentPanel() {
   const s = useEditor();
   const { samStatus } = s;
   const layer = s.project.layers.find((l) => l.id === s.selectedLayerId);
+  const [shotSeconds, setShotSeconds] = useState(2);
+
+  const makeAnimatic = async () => {
+    if (!layer) return;
+    try {
+      const src = s.project.assets[layer.assetId];
+      const im = assetRGBA(src);
+      const panels = detectPanels(im.data, im.width, im.height);
+      if (!panels.length) throw new Error('Aucune case trouvée : le storyboard doit avoir des cases encadrées.');
+      const crops = cropPanels(src, panels);
+      await ensureImages(crops);
+      const W = 1920, H = 1080;
+      const shots = crops.map((a) => ({ asset: resizeAsset(a, Math.max(W / a.width, H / a.height)), seconds: shotSeconds }));
+      shots.forEach((sh, i) => (sh.asset.name = `Plan ${i + 1}`));
+      await ensureImages(shots.map((x) => x.asset));
+      s.buildAnimatic(layer.id, shots, { width: W, height: H });
+      s.setCameraView(true);
+      s.setStatus(`${shots.length} cases trouvées : animatique de ${shots.length} plans (${Math.round(shots.length * shotSeconds)} s). Réglez la durée de chaque plan dans ses propriétés.`);
+    } catch (err) {
+      s.setStatus((err as Error).message, 'error');
+    }
+  };
 
   const load = async (make: () => Promise<SamEngine>) => {
     s.setSamStatus({ state: 'loading', progress: 0 });
@@ -41,6 +66,33 @@ export function SegmentPanel() {
         >
           Séparer les pièces
         </button>
+      </div>
+      <h4>Storyboard → animatique</h4>
+      <p className="hint">Importez la planche, sélectionnez-la, puis : chaque case devient un plan plein cadre, à la suite, avec un léger travelling. Ensuite, découpez et animez les éléments de chaque plan.</p>
+      <div className="row buttons">
+        <label>
+          Secondes par plan
+          <input type="number" min={0.25} step={0.25} value={shotSeconds} onChange={(e) => setShotSeconds(Math.max(0.25, Number(e.target.value) || 2))} />
+        </label>
+        <button data-testid="make-animatic" disabled={!layer} onClick={makeAnimatic}>
+          Créer les plans
+        </button>
+      </div>
+      <h4>Mise en couleur</h4>
+      <div className="row">
+        <label>
+          Couleur
+          <input type="color" value={s.paintColor} onChange={(e) => s.setPaint({ paintColor: e.target.value })} data-testid="paint-color" />
+        </label>
+        <label>
+          Fermer les trous {s.paintGap} px
+          <input type="range" min={0} max={8} value={s.paintGap} onChange={(e) => s.setPaint({ paintGap: Number(e.target.value) })} />
+        </label>
+      </div>
+      <div className="swatches">
+        {['#e8b48a', '#8d5524', '#c68642', '#2b2b2b', '#1f3a93', '#b03a2e', '#f4d03f', '#27ae60', '#f5f0e6', '#7f8c8d'].map((c) => (
+          <button key={c} className={`swatch ${s.paintColor === c ? 'active' : ''}`} style={{ background: c }} title={c} onClick={() => { s.setPaint({ paintColor: c }); s.setTool('paint'); }} />
+        ))}
       </div>
       <label>
         Baguette magique : tolérance {Math.round(s.wandTolerance * 100)} %

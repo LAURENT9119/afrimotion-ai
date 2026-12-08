@@ -86,6 +86,7 @@ export function App() {
       else if (e.key === 'b') st.setTool('bone');
       else if (e.key === 'l') st.setTool('lasso');
       else if (e.key === 'w') st.setTool('wand');
+      else if (e.key === 'p') st.setTool('paint');
       else if (e.key === 's' && !mod) st.setTool('sam');
       else if (e.key === 'h') st.setTool('pan');
       else if (e.key === 'k' && st.selectedBoneId) {

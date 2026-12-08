@@ -248,3 +248,242 @@ export function splitPieces(source: Asset, minArea = 400): { asset: Asset; x: nu
     };
   });
 }
+
+/* ---------- storyboard : détection des cases ---------- */
+
+export interface Panel {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
+function luminance(d: Uint8ClampedArray | Uint8Array, i: number) {
+  const a = d[i + 3] / 255;
+  return (0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2]) * a + 255 * (1 - a);
+}
+
+/**
+ * Trouve les cases d'une planche de storyboard : les traits longs (cadres, grille) et les
+ * grands fonds sombres servent de murs ; chaque zone fermée, rectangulaire et au format
+ * paysage devient une case. Ordre de lecture : rangées de haut en bas, puis de gauche à droite.
+ */
+export function detectPanels(rgba: Uint8ClampedArray | Uint8Array, w: number, h: number, opts: { minAspect?: number; maxAspect?: number; minAreaRatio?: number } = {}): Panel[] {
+  const minAspect = opts.minAspect ?? 1.1;
+  const maxAspect = opts.maxAspect ?? 2.8;
+  const minArea = (opts.minAreaRatio ?? 0.008) * w * h;
+  const dark = new Uint8Array(w * h);
+  for (let p = 0; p < w * h; p++) dark[p] = luminance(rgba, p * 4) < 150 ? 1 : 0;
+  const wall = new Uint8Array(w * h);
+  const hRun = Math.max(20, Math.round(w * 0.2));
+  const vRun = Math.max(20, Math.round(h * 0.1));
+  for (let y = 0; y < h; y++) {
+    let start = -1;
+    for (let x = 0; x <= w; x++) {
+      const d = x < w && dark[y * w + x];
+      if (d && start < 0) start = x;
+      if (!d && start >= 0) {
+        if (x - start >= hRun) for (let k = start; k < x; k++) wall[y * w + k] = 1;
+        start = -1;
+      }
+    }
+  }
+  for (let x = 0; x < w; x++) {
+    let start = -1;
+    for (let y = 0; y <= h; y++) {
+      const d = y < h && dark[y * w + x];
+      if (d && start < 0) start = y;
+      if (!d && start >= 0) {
+        if (y - start >= vRun) for (let k = start; k < y; k++) wall[k * w + x] = 1;
+        start = -1;
+      }
+    }
+  }
+  // murs épaissis d'un pixel pour fermer les traits scannés un peu irréguliers
+  const walls = dilate({ width: w, height: h, data: wall }, 1).data;
+  const label = new Int32Array(w * h).fill(-1);
+  const panels: (Panel & { area: number })[] = [];
+  const stack: number[] = [];
+  for (let s = 0; s < w * h; s++) {
+    if (walls[s] || label[s] !== -1) continue;
+    let area = 0, x0 = w, y0 = h, x1 = -1, y1 = -1;
+    label[s] = s;
+    stack.push(s);
+    while (stack.length) {
+      const p = stack.pop()!;
+      const x = p % w;
+      const y = (p - x) / w;
+      area++;
+      if (x < x0) x0 = x;
+      if (x > x1) x1 = x;
+      if (y < y0) y0 = y;
+      if (y > y1) y1 = y;
+      const nb = [x > 0 ? p - 1 : -1, x < w - 1 ? p + 1 : -1, y > 0 ? p - w : -1, y < h - 1 ? p + w : -1];
+      for (const q of nb) if (q >= 0 && !walls[q] && label[q] === -1) {
+        label[q] = s;
+        stack.push(q);
+      }
+    }
+    const bw = x1 - x0 + 1;
+    const bh = y1 - y0 + 1;
+    const aspect = bw / bh;
+    // une case : assez grande, bien remplie (rectangle), au format image
+    if (area >= minArea && area / (bw * bh) > 0.8 && aspect >= minAspect && aspect <= maxAspect && bw < w * 0.98) panels.push({ x: x0, y: y0, width: bw, height: bh, area });
+  }
+  const found = regularizeGrid(
+    panels.map(({ x, y, width, height }) => ({ x, y, width, height })),
+    rgba,
+    w,
+    h,
+  );
+  // ordre de lecture par rangées
+  return readingOrder(found);
+}
+
+function median(xs: number[]) {
+  const s = [...xs].sort((a, b) => a - b);
+  return s[Math.floor(s.length / 2)];
+}
+
+function readingOrder(panels: Panel[]): Panel[] {
+  panels = [...panels].sort((a, b) => a.y - b.y);
+  const rows: Panel[][] = [];
+  for (const p of panels) {
+    const row = rows.find((r) => Math.abs(r[0].y + r[0].height / 2 - (p.y + p.height / 2)) < r[0].height / 2);
+    if (row) row.push(p);
+    else rows.push([p]);
+  }
+  return rows.flatMap((r) => r.sort((a, b) => a.x - b.x));
+}
+
+/**
+ * Planche en grille : une case dont un objet sombre touche le bord est trouvée trop étroite,
+ * une case coupée par un poteau noir n'est pas trouvée. On complète avec la taille commune.
+ */
+export function regularizeGrid(panels: Panel[], rgba: Uint8ClampedArray | Uint8Array, w: number, h: number): Panel[] {
+  if (panels.length < 4) return panels;
+  const mw = median(panels.map((p) => p.width));
+  const mh = median(panels.map((p) => p.height));
+  const same = (a: number, b: number, tol = 0.04) => Math.abs(a - b) <= b * tol;
+  const full = panels.filter((p) => same(p.width, mw) && same(p.height, mh));
+  if (full.length < panels.length * 0.6) return panels;
+  const cluster = (vals: number[], tol: number) => {
+    const out: number[][] = [];
+    for (const v of [...vals].sort((a, b) => a - b)) {
+      const c = out.find((g) => Math.abs(g[0] - v) < tol);
+      if (c) c.push(v);
+      else out.push([v]);
+    }
+    return out.map((g) => g.reduce((s, v) => s + v, 0) / g.length);
+  };
+  const cols = cluster(full.map((p) => p.x), mw * 0.3);
+  const rows = cluster(full.map((p) => p.y), mh * 0.3);
+  const out: Panel[] = [];
+  const has = (cx: number, ry: number) => out.some((p) => Math.abs(p.x + p.width / 2 - (cx + mw / 2)) < mw * 0.5 && Math.abs(p.y + p.height / 2 - (ry + mh / 2)) < mh * 0.5);
+  for (const p of panels) {
+    if (same(p.height, mh) && p.width < mw * 0.96) {
+      const col = cols.find((c) => Math.abs(c - p.x) < mw * 0.04);
+      const x = col !== undefined ? p.x : p.x + p.width - mw;
+      out.push({ x: Math.max(0, Math.round(x)), y: p.y, width: Math.round(Math.min(mw, w - x)), height: p.height });
+    } else out.push(p);
+  }
+  for (const ry of rows)
+    for (const cx of cols) {
+      if (has(cx, ry)) continue;
+      const x = Math.round(cx), y = Math.round(ry);
+      if (x + mw > w || y + mh > h) continue;
+      // une vraie case contient un dessin : la valeur varie (pas un aplat de fond)
+      let s = 0, s2 = 0, n = 0;
+      for (let yy = y; yy < y + mh; yy += 4)
+        for (let xx = x; xx < x + mw; xx += 4) {
+          const l = luminance(rgba, (yy * w + xx) * 4);
+          s += l;
+          s2 += l * l;
+          n++;
+        }
+      const mean = s / n;
+      if (Math.sqrt(s2 / n - mean * mean) > 25 && mean > 60) out.push({ x, y, width: Math.round(mw), height: Math.round(mh) });
+    }
+  return out;
+}
+
+
+/* ---------- mise en couleur : pot de peinture sur un dessin au trait ---------- */
+
+/**
+ * Remplit la zone fermée par les traits autour du point cliqué. La couleur est multipliée par la
+ * valeur du crayon (les ombrages et les traits restent visibles, comme un calque « produit »).
+ * `gap` ferme les petites ouvertures du trait (en pixels). Renvoie le nombre de pixels peints.
+ */
+export function paintFill(
+  rgba: Uint8ClampedArray,
+  w: number,
+  h: number,
+  sx: number,
+  sy: number,
+  color: [number, number, number],
+  opts: { gap?: number; lineThreshold?: number } = {},
+): number {
+  const gap = opts.gap ?? 2;
+  const thr = opts.lineThreshold ?? 110;
+  const line = new Uint8Array(w * h);
+  for (let p = 0; p < w * h; p++) line[p] = rgba[p * 4 + 3] > 16 && luminance(rgba, p * 4) < thr ? 1 : 0;
+  const walls = gap > 0 ? dilate({ width: w, height: h, data: line }, gap).data : line;
+  sx = Math.floor(sx);
+  sy = Math.floor(sy);
+  if (sx < 0 || sy < 0 || sx >= w || sy >= h || walls[sy * w + sx]) return 0;
+  const region = new Uint8Array(w * h);
+  const stack = [sy * w + sx];
+  while (stack.length) {
+    const p = stack.pop()!;
+    if (region[p] || walls[p] || rgba[p * 4 + 3] < 16) continue;
+    region[p] = 1;
+    const x = p % w;
+    if (x > 0) stack.push(p - 1);
+    if (x < w - 1) stack.push(p + 1);
+    if (p >= w) stack.push(p - w);
+    if (p < w * (h - 1)) stack.push(p + w);
+  }
+  // la couleur glisse sous les traits épaissis (comme une mise en couleur sous l'encrage)
+  const grown = gap > 0 ? dilate({ width: w, height: h, data: region }, gap + 1).data : region;
+  let n = 0;
+  for (let p = 0; p < w * h; p++) {
+    if (!grown[p] || rgba[p * 4 + 3] < 16) continue;
+    if (!region[p] && !line[p] && !walls[p]) continue;
+    const i = p * 4;
+    const l = Math.min(1, luminance(rgba, i) / 245);
+    rgba[i] = Math.round(color[0] * l);
+    rgba[i + 1] = Math.round(color[1] * l);
+    rgba[i + 2] = Math.round(color[2] * l);
+    n++;
+  }
+  return n;
+}
+
+export function hexToRgb(hex: string): [number, number, number] {
+  const m = /^#?([0-9a-f]{6})$/i.exec(hex);
+  const v = m ? parseInt(m[1], 16) : 0;
+  return [(v >> 16) & 255, (v >> 8) & 255, v & 255];
+}
+
+/** Version navigateur : renvoie une nouvelle image peinte (l'originale reste dans l'historique). */
+export function paintAsset(source: Asset, x: number, y: number, color: string, gap = 2): { asset: Asset; painted: number } {
+  const { c, ctx, im } = pixelsOf(source);
+  const painted = paintFill(im.data, im.width, im.height, x, y, hexToRgb(color), { gap });
+  if (!painted) throw new Error('Rien à peindre ici : cliquez à l’intérieur d’une zone fermée par le trait.');
+  ctx.putImageData(im, 0, 0);
+  return { asset: { id: uid('asset'), name: source.name.replace(/ \(couleur\)$/, '') + ' (couleur)', dataUrl: c.toDataURL('image/png'), width: c.width, height: c.height, origin: 'derived' }, painted };
+}
+
+/** Découpe chaque case en image séparée. */
+export function cropPanels(source: Asset, panels: Panel[]): Asset[] {
+  const img = getImage(source);
+  if (!img) throw new Error("L'image n'est pas encore chargée.");
+  return panels.map((p, i) => {
+    const c = document.createElement('canvas');
+    c.width = p.width;
+    c.height = p.height;
+    c.getContext('2d')!.drawImage(img, -p.x, -p.y);
+    return { id: uid('asset'), name: `Plan ${i + 1}`, dataUrl: c.toDataURL('image/png'), width: p.width, height: p.height, origin: 'derived' as const };
+  });
+}

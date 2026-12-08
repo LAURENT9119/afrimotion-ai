@@ -86,6 +86,9 @@ export interface Layer {
   drawingKeys?: Keyframe[];
   /** Profondeur pour la caméra : 1 = plan des personnages, 0 = fixe (ciel), >1 = premier plan. */
   parallax?: number;
+  /** Visible seulement entre ces images (plans d'une animatique). */
+  from?: number;
+  to?: number;
 }
 
 export interface ProjectSettings {

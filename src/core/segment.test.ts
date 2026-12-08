@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { bestMaskIndex, logitsToMask, preprocess, toModelCoords } from './sam';
-import { closeMask, combineMasks, connectedComponents, emptyMask, floodSelect, maskArea, maskBounds } from './segment';
+import { closeMask, combineMasks, connectedComponents, detectPanels, emptyMask, floodSelect, maskArea, maskBounds, paintFill } from './segment';
 
 function rgbaImage(w: number, h: number, fill: (x: number, y: number) => [number, number, number, number]) {
   const d = new Uint8ClampedArray(w * h * 4);
@@ -63,5 +63,39 @@ describe('SAM 2 : préparation et masque', () => {
     const m = logitsToMask(logits, 2, 2, 8, 4);
     expect(maskBounds(m)).toEqual({ x0: 4, y0: 0, x1: 7, y1: 3 });
     expect(bestMaskIndex([0.2, 0.9, 0.5])).toBe(1);
+  });
+});
+
+describe('storyboard et couleur', () => {
+  it('trouve les cases d’une planche, en ordre de lecture', () => {
+    const w = 200, h = 120;
+    // fond blanc, deux cases 80×45 encadrées de noir, en haut à droite d'abord dans la mémoire
+    const img = rgbaImage(w, h, () => [255, 255, 255, 255]);
+    const frame = (x0: number, y0: number) => {
+      for (let x = x0; x < x0 + 80; x++) for (const y of [y0, y0 + 45]) img.set([0, 0, 0, 255], (y * w + x) * 4);
+      for (let y = y0; y <= y0 + 45; y++) for (const x of [x0, x0 + 79]) img.set([0, 0, 0, 255], (y * w + x) * 4);
+      // un petit dessin dans la case
+      for (let k = 5; k < 20; k++) img.set([20, 20, 20, 255], ((y0 + 10 + k) * w + x0 + 10 + k) * 4);
+    };
+    frame(110, 10);
+    frame(10, 12);
+    frame(10, 65);
+    const p = detectPanels(img, w, h, { minAreaRatio: 0.05 });
+    expect(p).toHaveLength(3);
+    expect(p[0].x).toBeLessThan(20);
+    expect(p[1].x).toBeGreaterThan(100);
+    expect(p[2].y).toBeGreaterThan(60);
+  });
+
+  it('pot de peinture : remplit la zone fermée en gardant l’ombre du crayon', () => {
+    const w = 30, h = 20;
+    const img = rgbaImage(w, h, (x, y) => (x === 15 ? [0, 0, 0, 255] : y > 10 && x < 15 ? [128, 128, 128, 255] : [255, 255, 255, 255]));
+    const n = paintFill(img, w, h, 3, 3, [255, 0, 0], { gap: 0 });
+    expect(n).toBe(15 * h);
+    expect(Array.from(img.slice(0, 3))).toEqual([255, 0, 0]);
+    const shade = (15 * w + 3) * 4;
+    expect(img[shade]).toBeLessThan(160); // ombre gardée
+    expect(img[shade + 1]).toBe(0);
+    expect(Array.from(img.slice((3 * w + 20) * 4, (3 * w + 20) * 4 + 3))).toEqual([255, 255, 255]); // l'autre côté du trait est intact
   });
 });

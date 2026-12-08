@@ -13,6 +13,7 @@ const TOOLS: { id: Tool; label: string; key: string; title: string }[] = [
   { id: 'lasso', label: '✂ Lasso', key: 'L', title: 'Découper une partie du calque au lasso' },
   { id: 'wand', label: '🪄 Baguette', key: 'W', title: 'Sélectionner une zone de même couleur puis la découper' },
   { id: 'sam', label: '✨ Découpe IA', key: 'S', title: 'Cliquer sur une forme : SAM 2 propose son contour (local)' },
+  { id: 'paint', label: '🎨 Peinture', key: 'P', title: 'Colorier un dessin au trait (pot de peinture sous le crayon)' },
   { id: 'bone', label: '🦴 Os', key: 'B', title: 'Créer des os (pose de repos)' },
   { id: 'pan', label: '✋ Vue', key: 'H', title: 'Déplacer la vue' },
 ];

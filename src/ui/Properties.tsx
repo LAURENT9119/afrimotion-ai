@@ -230,6 +230,10 @@ export function Properties() {
             <NumField label="Y" value={layer.y} onChange={(v) => s.updateLayer(layer.id, { y: v })} />
             <NumField label="Profondeur" value={layer.parallax ?? 1} step={0.05} min={0} max={10} onChange={(v) => s.updateLayer(layer.id, { parallax: Math.min(10, Math.max(0, v)) })} />
           </div>
+          <div className="row">
+            <NumField label="Visible de l’image" value={(layer.from ?? 0) + 1} min={1} onChange={(v) => s.updateLayer(layer.id, { from: Math.max(0, Math.round(v) - 1) })} />
+            <NumField label="à l’image" value={(layer.to ?? st.durationFrames - 1) + 1} min={1} onChange={(v) => s.updateLayer(layer.id, { to: Math.max(0, Math.round(v) - 1) })} />
+          </div>
           <div className="row buttons">
             <button onClick={() => s.moveLayer(layer.id, 1)} title="Passer devant">↑ Devant</button>
             <button onClick={() => s.moveLayer(layer.id, -1)} title="Passer derrière">↓ Derrière</button>
