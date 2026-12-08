@@ -96,3 +96,6 @@ details summary { cursor: pointer; color: var(--muted); margin: 4px 0 8px; }
 .panel label.mapping { display: grid; grid-template-columns: 1fr 1.2fr; gap: 6px; align-items: center; margin-bottom: 4px; }
 .panel label.mapping select { margin: 0; }
 .ruler canvas.wave { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; opacity: 0.6; }
+
+/* valeur caméra portant une clé à l'image courante */
+label.keyed input { border-color: #f59e0b; box-shadow: 0 0 0 1px #f59e0b inset; }

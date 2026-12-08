@@ -85,6 +85,8 @@ export function App() {
       else if (e.key === 'v') st.setTool('select');
       else if (e.key === 'b') st.setTool('bone');
       else if (e.key === 'l') st.setTool('lasso');
+      else if (e.key === 'w') st.setTool('wand');
+      else if (e.key === 's' && !mod) st.setTool('sam');
       else if (e.key === 'h') st.setTool('pan');
       else if (e.key === 'k' && st.selectedBoneId) {
         st.setBoneKey(st.selectedBoneId, 'rotation', evaluateTrack(st.project.tracks[st.selectedBoneId]?.rotation ?? [], st.frame));

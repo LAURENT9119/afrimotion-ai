@@ -10,7 +10,9 @@ import { downloadBlob, exportMp4, exportPngSequence, mp4Supported, safeName } fr
 
 const TOOLS: { id: Tool; label: string; key: string; title: string }[] = [
   { id: 'select', label: '↖ Sélection', key: 'V', title: 'Sélectionner, déplacer un calque, tourner un os' },
-  { id: 'lasso', label: '✂ Découpe', key: 'L', title: 'Découper une partie du calque au lasso' },
+  { id: 'lasso', label: '✂ Lasso', key: 'L', title: 'Découper une partie du calque au lasso' },
+  { id: 'wand', label: '🪄 Baguette', key: 'W', title: 'Sélectionner une zone de même couleur puis la découper' },
+  { id: 'sam', label: '✨ Découpe IA', key: 'S', title: 'Cliquer sur une forme : SAM 2 propose son contour (local)' },
   { id: 'bone', label: '🦴 Os', key: 'B', title: 'Créer des os (pose de repos)' },
   { id: 'pan', label: '✋ Vue', key: 'H', title: 'Déplacer la vue' },
 ];

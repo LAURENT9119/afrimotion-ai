@@ -1,3 +1,4 @@
+import type { CameraTracks } from './camera';
 /** Modèle de données du projet AfriMotion (format versionné, indépendant de l'IA). */
 import type { Effect } from './effects';
 
@@ -83,6 +84,8 @@ export interface Layer {
   drawings?: string[];
   /** Clés de choix du dessin (valeur = index dans `drawings`, toujours tenue). */
   drawingKeys?: Keyframe[];
+  /** Profondeur pour la caméra : 1 = plan des personnages, 0 = fixe (ciel), >1 = premier plan. */
+  parallax?: number;
 }
 
 export interface ProjectSettings {
@@ -111,6 +114,8 @@ export interface Project {
   poses?: Pose[];
   /** Piste son (dialogue) pour la synchronisation labiale et l'export. */
   audio?: ProjectAudio | null;
+  /** Caméra 2D animée (travelling, zoom, rotation). */
+  camera?: CameraTracks;
 }
 
 export interface ProjectAudio {

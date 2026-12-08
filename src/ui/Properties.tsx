@@ -1,8 +1,11 @@
 import { useState } from 'react';
+import { CameraPanel } from './CameraPanel';
 import { EffectsPanel } from './EffectsPanel';
 import { LipSyncPanel } from './LipSyncPanel';
 import { PosesPanel } from './PosesPanel';
+import { SegmentPanel } from './SegmentPanel';
 import { getAlphaSampler, readImageFile } from '../core/images';
+import { removeBackground, resizeAsset, trimAsset } from '../core/cut';
 import { evaluateTrack as evalKeys } from '../core/interpolate';
 import { evaluateTrack } from '../core/interpolate';
 import { suggestMeshBones } from '../core/mesh';
@@ -39,6 +42,17 @@ export function Properties() {
   const st = project.settings;
   const [keepVolume, setKeepVolume] = useState(true);
   const [preset, setPreset] = useState(PRESETS[0].id);
+  const [tolerance, setTolerance] = useState(12);
+  const [scalePct, setScalePct] = useState(50);
+
+  const imageOp = (label: string, op: () => void) => {
+    try {
+      op();
+      s.setStatus(label);
+    } catch (err) {
+      s.setStatus((err as Error).message, 'error');
+    }
+  };
 
   const setDeform = (l: Layer, mode: 'rigid' | 'mesh') => {
     if (mode === 'rigid') return s.updateLayer(l.id, { deform: 'rigid' });
@@ -214,10 +228,60 @@ export function Properties() {
           <div className="row">
             <NumField label="X" value={layer.x} onChange={(v) => s.updateLayer(layer.id, { x: v })} />
             <NumField label="Y" value={layer.y} onChange={(v) => s.updateLayer(layer.id, { y: v })} />
+            <NumField label="Profondeur" value={layer.parallax ?? 1} step={0.05} min={0} max={10} onChange={(v) => s.updateLayer(layer.id, { parallax: Math.min(10, Math.max(0, v)) })} />
           </div>
           <div className="row buttons">
             <button onClick={() => s.moveLayer(layer.id, 1)} title="Passer devant">↑ Devant</button>
             <button onClick={() => s.moveLayer(layer.id, -1)} title="Passer derrière">↓ Derrière</button>
+          </div>
+          <h4>Préparer l’image (planche scannée)</h4>
+          <div className="row">
+            <label>
+              Tolérance fond {tolerance} %
+              <input type="range" min={2} max={40} value={tolerance} onChange={(e) => setTolerance(Number(e.target.value))} data-testid="bg-tolerance" />
+            </label>
+          </div>
+          <div className="row buttons">
+            <button
+              data-testid="remove-bg"
+              title="Rend transparent le papier autour du dessin (les blancs enfermés, yeux ou col, sont gardés)"
+              onClick={() =>
+                imageOp('Fond supprimé. Annulez (Ctrl+Z) si trop de dessin a disparu, puis baissez la tolérance.', () => {
+                  const a = removeBackground(project.assets[layer.assetId], tolerance / 100);
+                  s.replaceLayerAsset(layer.id, a);
+                })
+              }
+            >
+              Supprimer le fond
+            </button>
+            <button
+              data-testid="trim"
+              title="Recadre sur les pixels visibles (image plus légère, pivot plus juste)"
+              onClick={() =>
+                imageOp('Image recadrée.', () => {
+                  const r = trimAsset(project.assets[layer.assetId]);
+                  s.replaceLayerAsset(layer.id, r.asset, r.dx, r.dy);
+                })
+              }
+            >
+              Recadrer
+            </button>
+          </div>
+          <div className="row buttons">
+            <NumField label="Échelle %" value={scalePct} min={5} max={400} onChange={(v) => setScalePct(Math.min(400, Math.max(5, v)))} />
+            <button
+              data-testid="resize"
+              title="Redimensionne l’image autour de son centre"
+              onClick={() =>
+                imageOp(`Image mise à ${scalePct} %.`, () => {
+                  const src = project.assets[layer.assetId];
+                  const a = resizeAsset(src, scalePct / 100);
+                  s.replaceLayerAsset(layer.id, a, (src.width - a.width) / 2, (src.height - a.height) / 2);
+                })
+              }
+            >
+              Redimensionner
+            </button>
           </div>
           <h4>Dessins de remplacement</h4>
           <p className="hint">Pour changer de main, de bouche ou d’expression à une image donnée (comme en cut-out). Cliquez un dessin pour l’afficher à partir de l’image {frame + 1}.</p>
@@ -260,9 +324,11 @@ export function Properties() {
         </section>
       )}
 
+      <SegmentPanel />
       <PosesPanel />
       <LipSyncPanel />
       <EffectsPanel />
+      <CameraPanel />
 
       <section>
         <h3>Calques</h3>
