@@ -1,4 +1,5 @@
 /** Modèle de données du projet AfriMotion (format versionné, indépendant de l'IA). */
+import type { Effect } from './effects';
 
 export const PROJECT_FORMAT_VERSION = 1;
 
@@ -104,6 +105,30 @@ export interface Project {
   layers: Layer[];
   bones: Bone[];
   tracks: Record<string, BoneTracks>;
+  /** Effets procéduraux (pluie, poussière, explosion, eau, vent). */
+  effects?: Effect[];
+  /** Bibliothèque d'expressions et de poses enregistrées. */
+  poses?: Pose[];
+  /** Piste son (dialogue) pour la synchronisation labiale et l'export. */
+  audio?: ProjectAudio | null;
+}
+
+export interface ProjectAudio {
+  name: string;
+  dataUrl: string;
+  /** Image à laquelle le son commence. */
+  offsetFrame: number;
+  /** Durée en secondes. */
+  duration: number;
+}
+
+/** Pose enregistrée (ex. expression « Joie ») : valeurs d'os et dessins de remplacement. */
+export interface Pose {
+  id: string;
+  name: string;
+  bones: Record<string, Partial<Record<TrackProp, number>>>;
+  /** Index du dessin de remplacement par calque. */
+  drawings: Record<string, number>;
 }
 
 export function emptyTracks(): BoneTracks {

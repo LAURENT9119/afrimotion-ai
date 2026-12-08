@@ -1,7 +1,8 @@
 import { useRef, useState } from 'react';
 import { readImageFile } from '../core/images';
+import { isAudioFile, readAudioFile } from '../core/audio';
 import { readPsdFile } from '../core/psd';
-import { demoProject } from '../core/demo';
+import { demoEmotions, demoProject } from '../core/demo';
 import { parseProject, serializeProject } from '../core/serialize';
 import { useEditor, type Tool } from '../core/store';
 import { uid } from '../core/types';
@@ -26,6 +27,16 @@ export function TopBar() {
     if (!files.length) return;
     const assets = [];
     for (const f of files) {
+      if (isAudioFile(f)) {
+        try {
+          const audio = await readAudioFile(f);
+          s.setAudio(audio);
+          s.setStatus(`Son « ${f.name} » ajouté (${audio.duration.toFixed(1)} s). Réglez la synchro labiale dans le panneau.`);
+        } catch (e) {
+          s.setStatus(`${f.name} : ${(e as Error).message}`, 'error');
+        }
+        continue;
+      }
       if (/\.psd$/i.test(f.name) || f.type === 'image/vnd.adobe.photoshop') {
         try {
           const doc = await readPsdFile(f);
@@ -88,11 +99,14 @@ export function TopBar() {
         <button onClick={() => projInput.current?.click()}>Ouvrir…</button>
         <button onClick={save} title="Ctrl+S" data-testid="save">Enregistrer{s.dirty ? ' •' : ''}</button>
         <button onClick={() => confirmDiscard() && (s.loadProject(demoProject()), s.setStatus('Démo chargée : appuyez sur Lecture.'))} data-testid="demo">
-          Démo
+          Démo saut
+        </button>
+        <button onClick={() => confirmDiscard() && (s.loadProject(demoEmotions()), s.setStatus('Démo émotions : 6 expressions dans le panneau, vent, pluie, explosion, mer.'))} data-testid="demo-emotions">
+          Démo émotions
         </button>
       </div>
       <div className="group">
-        <button className="primary" onClick={() => imgInput.current?.click()}>Importer (PNG, JPEG, PSD)</button>
+        <button className="primary" onClick={() => imgInput.current?.click()}>Importer (image, PSD, son)</button>
       </div>
       <div className="group tools">
         {TOOLS.map((t) => (
@@ -112,7 +126,7 @@ export function TopBar() {
         </button>
         <button disabled={!!busy} onClick={() => runExport('png')}>Export PNG</button>
       </div>
-      <input ref={imgInput} type="file" accept="image/png,image/jpeg,image/webp,.psd,image/vnd.adobe.photoshop" multiple hidden onChange={(e) => {
+      <input ref={imgInput} type="file" accept="image/png,image/jpeg,image/webp,.psd,image/vnd.adobe.photoshop,audio/*,.wav,.mp3,.ogg,.flac,.m4a" multiple hidden onChange={(e) => {
           // copier la liste avant de vider le champ (la FileList est vivante)
           const files = Array.from(e.target.files ?? []);
           e.target.value = '';

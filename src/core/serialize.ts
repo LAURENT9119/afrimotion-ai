@@ -1,3 +1,4 @@
+import type { Effect, EffectKind } from './effects';
 import { INTERPS, PROJECT_FORMAT_VERSION, TRACK_PROPS, emptyTracks, type Keyframe, type Project, type SpringSettings } from './types';
 
 export class ProjectFormatError extends Error {}
@@ -120,6 +121,53 @@ export function parseProject(text: string): Project {
       meshBones: Array.isArray(l.meshBones) ? l.meshBones.filter((id: unknown) => typeof id === 'string' && boneIds.has(id)) : [],
     });
   }
+
+  const KINDS: EffectKind[] = ['rain', 'dust', 'explosion', 'water', 'wind'];
+  const COLOR_RE = /^#[0-9a-f]{6}$/i;
+  project.effects = (Array.isArray(raw.effects) ? raw.effects : []).map((e: any, i: number): Effect => {
+    if (!KINDS.includes(e?.kind)) throw new ProjectFormatError(`Effet ${i + 1} inconnu.`);
+    return {
+      id: str(e.id, `effects[${i}].id`, 100),
+      name: str(e.name ?? e.kind, `effects[${i}].name`),
+      kind: e.kind,
+      x: num(e.x, `effects[${i}].x`),
+      y: num(e.y, `effects[${i}].y`),
+      width: num(e.width ?? 0, `effects[${i}].width`, 0),
+      height: num(e.height ?? 0, `effects[${i}].height`, 0),
+      start: Math.round(num(e.start, `effects[${i}].start`, 0, 1e6)),
+      end: Math.round(num(e.end, `effects[${i}].end`, 0, 1e6)),
+      front: e.front !== false,
+      seed: Math.round(num(e.seed ?? 1, `effects[${i}].seed`, 0, 1e9)),
+      intensity: num(e.intensity ?? 0.5, `effects[${i}].intensity`, 0, 1),
+      angle: num(e.angle ?? 0, `effects[${i}].angle`, -360, 360),
+      scale: num(e.scale ?? 0.5, `effects[${i}].scale`, 0, 1),
+      color: typeof e.color === 'string' && COLOR_RE.test(e.color) ? e.color : '#ffffff',
+    };
+  });
+  const layerIds = new Set(project.layers.map((l) => l.id));
+  project.poses = (Array.isArray(raw.poses) ? raw.poses : []).map((p: any, i: number) => {
+    const bones: Record<string, Partial<Record<(typeof TRACK_PROPS)[number], number>>> = {};
+    for (const [bid, vals] of Object.entries<any>(p?.bones ?? {})) {
+      if (!boneIds.has(bid)) continue;
+      bones[bid] = {};
+      for (const prop of TRACK_PROPS) if (vals?.[prop] !== undefined) bones[bid][prop] = num(vals[prop], `poses[${i}].${prop}`);
+    }
+    const drawings: Record<string, number> = {};
+    for (const [lid, v] of Object.entries<any>(p?.drawings ?? {})) if (layerIds.has(lid)) drawings[lid] = Math.max(0, Math.round(num(v, `poses[${i}].drawings`, 0, 1000)));
+    return { id: str(p.id, `poses[${i}].id`, 100), name: str(p.name ?? `Pose ${i + 1}`, `poses[${i}].name`), bones, drawings };
+  });
+
+  if (raw.audio) {
+    const a = raw.audio;
+    const dataUrl = str(a.dataUrl, 'audio.dataUrl', 200_000_000);
+    if (!/^data:audio\/[a-z0-9.+-]+;base64,[A-Za-z0-9+/=]+$/i.test(dataUrl)) throw new ProjectFormatError('Piste audio invalide.');
+    project.audio = {
+      name: str(a.name ?? 'Son', 'audio.name'),
+      dataUrl,
+      offsetFrame: Math.round(num(a.offsetFrame ?? 0, 'audio.offsetFrame', -1e6, 1e6)),
+      duration: num(a.duration ?? 0, 'audio.duration', 0, 1e6),
+    };
+  } else project.audio = null;
 
   for (const [id, t] of Object.entries<any>(raw.tracks ?? {})) {
     if (!boneIds.has(id)) continue;
