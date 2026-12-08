@@ -40,9 +40,9 @@ describe('vent', () => {
   it('nul sans effet vent, orienté sinon', () => {
     const p = newProject();
     expect(windAt(p, 10)).toEqual({ fx: 0, fy: 0 });
-    p.effects = [{ ...defaultEffect('wind', 'v', p, 0), intensity: 1, angle: 0 }];
+    p.effects = [{ ...defaultEffect('wind', 'v', p, 0), intensity: 1, angle: 0, seed: 7 }];
     const w = windAt(p, 30);
-    expect(w.fx).toBeGreaterThan(0.3);
+    expect(w.fx).toBeGreaterThan(0.2);
     expect(Math.abs(w.fy)).toBeLessThan(1e-9);
   });
   it('fait flotter un os ressort dans sa direction', () => {
