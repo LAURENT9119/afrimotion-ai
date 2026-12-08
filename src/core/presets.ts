@@ -36,6 +36,26 @@ const s = (c: PresetContext, seconds: number) => Math.min(c.end, Math.round(c.st
 
 export const PRESETS: Preset[] = [
   {
+    id: 'blink',
+    label: 'Clignement des yeux',
+    hint: "Pour l'os d'un œil ou d'une paupière (horizontal) : se ferme brièvement toutes les 2 à 4 s jusqu'à la fin.",
+    build: (c) => {
+      const keys: PresetKey[] = [];
+      let f = c.start + Math.round(c.fps * 0.8);
+      let i = 0;
+      while (f + 5 <= c.end) {
+        keys.push({ prop: 'scaleY', frame: f, value: 1, interp: 'ease-in' });
+        keys.push({ prop: 'scaleY', frame: f + 2, value: 0.08, interp: 'constant' });
+        keys.push({ prop: 'scaleY', frame: f + 3, value: 0.08, interp: 'ease-out' });
+        keys.push({ prop: 'scaleY', frame: f + 5, value: 1, interp: 'ease' });
+        // intervalle irrégulier, comme un vrai clignement
+        f += Math.round(c.fps * (2 + ((i * 7919) % 13) / 6.5));
+        i++;
+      }
+      return keys;
+    },
+  },
+  {
     id: 'jump',
     label: 'Saut cartoon',
     hint: "Pour l'os racine : s'écrase, s'étire en décollant, s'écrase à l'atterrissage.",

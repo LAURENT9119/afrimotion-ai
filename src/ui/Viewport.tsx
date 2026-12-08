@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { cutPolygon, isOpaqueAt } from '../core/cut';
+import { effectBounds } from '../core/effects';
 import { onImagesLoaded } from '../core/images';
 import { evaluateTrack } from '../core/interpolate';
 import { apply, invert, multiply, type Mat } from '../core/math2d';
@@ -12,6 +13,7 @@ type Drag =
   | { kind: 'rotate'; boneId: string; cx: number; cy: number; a0: number; v0: number }
   | { kind: 'translate'; boneId: string; sx: number; sy: number; tx0: number; ty0: number }
   | { kind: 'stretch'; boneId: string; cx: number; cy: number; d0: number; s0: number }
+  | { kind: 'moveEffect'; id: string; sx: number; sy: number; x0: number; y0: number }
   | { kind: 'moveLayer'; layerId: string; sx: number; sy: number; x0: number; y0: number; inv: Mat }
   | { kind: 'newBone'; hx: number; hy: number; x: number; y: number; parentId: string | null };
 
@@ -97,6 +99,16 @@ export function Viewport() {
     // cadre
     ctx.save();
     ctx.setTransform(...v);
+    const selFx = (project.effects ?? []).find((e) => e.id === useEditor.getState().selectedEffectId);
+    if (selFx) {
+      const b = effectBounds(selFx);
+      ctx.save();
+      ctx.strokeStyle = '#a855f7';
+      ctx.lineWidth = 2 / view.zoom;
+      ctx.setLineDash([8 / view.zoom, 5 / view.zoom]);
+      ctx.strokeRect(b.x, b.y, b.w, b.h);
+      ctx.restore();
+    }
     ctx.strokeStyle = '#71717a';
     ctx.lineWidth = 1 / view.zoom;
     ctx.strokeRect(0, 0, project.settings.width, project.settings.height);
@@ -252,6 +264,23 @@ export function Viewport() {
       return;
     }
     const layerId = pickLayer(wx, wy);
+    if (!layerId) {
+      // effets : d'abord celui déjà sélectionné, puis du plus en avant au plus en arrière
+      const fx = [...(project.effects ?? [])].reverse();
+      const cur = fx.find((e) => e.id === st.selectedEffectId);
+      const hit = [cur, ...fx].find((e) => {
+        if (!e) return false;
+        const b = effectBounds(e);
+        return wx >= b.x && wx <= b.x + b.w && wy >= b.y && wy <= b.y + b.h;
+      });
+      if (hit) {
+        st.selectEffect(hit.id);
+        st.beginGesture();
+        setDrag({ kind: 'moveEffect', id: hit.id, sx: wx, sy: wy, x0: hit.x, y0: hit.y });
+        return;
+      }
+      st.selectEffect(null);
+    }
     st.select({ layerId, boneId: null });
     if (layerId) {
       const l = project.layers.find((x) => x.id === layerId)!;
@@ -295,6 +324,9 @@ export function Viewport() {
         st.setBoneKey(drag.boneId, 'scaleY', Math.round((1 / Math.sqrt(r)) * 100) / 100);
         break;
       }
+      case 'moveEffect':
+        st.updateEffect(drag.id, { x: Math.round(drag.x0 + wx - drag.sx), y: Math.round(drag.y0 + wy - drag.sy) });
+        break;
       case 'moveLayer': {
         const [dx, dy] = apply(drag.inv, wx - drag.sx, wy - drag.sy);
         st.updateLayer(drag.layerId, { x: Math.round(drag.x0 + dx), y: Math.round(drag.y0 + dy) });

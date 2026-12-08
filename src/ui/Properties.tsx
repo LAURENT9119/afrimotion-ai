@@ -1,4 +1,6 @@
 import { useState } from 'react';
+import { EffectsPanel } from './EffectsPanel';
+import { PosesPanel } from './PosesPanel';
 import { getAlphaSampler, readImageFile } from '../core/images';
 import { evaluateTrack as evalKeys } from '../core/interpolate';
 import { evaluateTrack } from '../core/interpolate';
@@ -256,6 +258,9 @@ export function Properties() {
           <button className="danger" onClick={() => s.deleteLayer(layer.id)}>Supprimer le calque</button>
         </section>
       )}
+
+      <PosesPanel />
+      <EffectsPanel />
 
       <section>
         <h3>Calques</h3>

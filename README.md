@@ -42,8 +42,12 @@ L'objectif : garder les mêmes dessins et le même découpage que l'animation cu
 | Mouvements prêts | Saut cartoon, réaction surprise, salut, respiration, balle qui rebondit |
 | Cut-out | **Import PSD** avec calques à leur place ; **dessins de remplacement** (mains, bouches) choisis image par image |
 | Gestes rapides | **Flou de mouvement** à l'export |
+| Visage et émotions | **Bibliothèque d'expressions** : enregistrer la pose du visage (sourcils, paupières, bouche de remplacement) et la rappeler à n'importe quelle image, avec la courbe de transition voulue ; **clignement** automatique |
+| Effets | **Pluie** (éclaboussures au sol), **poussière** d'impact, **explosion** (éclair, boule de feu, fumée, étincelles), **eau** (vagues, écume, reflets), **vent** (traits visibles + force qui fait flotter les os ressort) |
 
-Le bouton **Démo** charge un personnage déjà découpé et riggé qui saute puis salue, avec maillage, squash & stretch, foulard ressort et flou de mouvement.
+Le bouton **Démo émotions** montre six émotions enchaînées (neutre, joie, surprise, tristesse, colère, peur) sous le vent, avec mer, pluie, explosion et poussière.
+
+Le bouton **Démo saut** charge un personnage déjà découpé et riggé qui saute puis salue, avec maillage, squash & stretch, foulard ressort et flou de mouvement.
 
 Raccourcis : `Espace` lecture, `←`/`→` image par image, `K` poser une clé, `Ctrl+Z` / `Ctrl+Maj+Z`, `Ctrl+S`, `Suppr`.
 

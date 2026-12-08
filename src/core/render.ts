@@ -1,3 +1,4 @@
+import { drawEffect } from './effects';
 import { drawMeshGL } from './glmesh';
 import { evaluateTrack } from './interpolate';
 import { getAlphaSampler, getImage } from './images';
@@ -91,6 +92,8 @@ export interface RenderOptions {
 
 export function drawLayers(ctx: CanvasRenderingContext2D, project: Project, frame: number | null, alpha = 1) {
   const pose = computePose(project, frame);
+  const effects = frame === null || alpha < 1 ? [] : project.effects ?? [];
+  for (const e of effects) if (!e.front) drawEffect(ctx, e, frame!, project.settings.fps);
   for (const layer of project.layers) {
     if (!layer.visible) continue;
     const asset = project.assets[assetIdAt(layer, frame)];
@@ -117,6 +120,7 @@ export function drawLayers(ctx: CanvasRenderingContext2D, project: Project, fram
     ctx.drawImage(img, 0, 0);
     ctx.restore();
   }
+  for (const e of effects) if (e.front) drawEffect(ctx, e, frame!, project.settings.fps);
   return pose;
 }
 

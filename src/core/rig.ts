@@ -1,5 +1,6 @@
 import { evaluateTrack } from './interpolate';
 import { DEG, IDENTITY, invert, multiply, rotate, translate, type Mat } from './math2d';
+import { windAt } from './effects';
 import { TRACK_DEFAULT, type Bone, type Project, type TrackProp } from './types';
 
 /** Transformation monde de l'os au repos : origine sur la tête, axe X vers la queue. */
@@ -137,11 +138,20 @@ export function springOffsets(project: Project): Map<string, Float32Array> {
   for (let f = 0; f < n; f++) {
     for (const b of springBones) {
       extra.set(b.id, 0);
-      const target0 = worldAngle(computePose(project, f, extra).get(b.id)!);
+      const base0 = worldAngle(computePose(project, f, extra).get(b.id)!);
       const s = state.get(b.id);
       // cible « dépliée » pour éviter les sauts de ±360°
-      const target = s ? s.lastTarget + wrap(target0 - s.lastTarget) : target0;
-      const st = s ?? { phi: target, v: 0, lastTarget: target };
+      const base = s ? s.lastTarget + wrap(base0 - s.lastTarget) : base0;
+      // le vent pousse l'os à s'aligner sur sa direction, avec un léger frémissement
+      let target = base;
+      const w = windAt(project, f);
+      const ws = Math.hypot(w.fx, w.fy);
+      if (ws > 0.001) {
+        const wa = Math.atan2(w.fy, w.fx);
+        target += Math.sin(wa - base) * Math.min(1.2, ws) * 0.9;
+        target += Math.sin(f * 0.9 + b.headX * 0.01) * 0.06 * ws;
+      }
+      const st = s ?? { phi: base, v: 0, lastTarget: base };
       const k = 30 + 900 * Math.pow(b.spring!.stiffness, 2); // raideur (1/s²)
       const c = 2 * Math.sqrt(k) * (0.08 + 0.92 * b.spring!.damping); // amortissement
       for (let i = 0; i < SUB; i++) {
@@ -149,9 +159,9 @@ export function springOffsets(project: Project): Map<string, Float32Array> {
         st.v += a * h;
         st.phi += st.v * h;
       }
-      st.lastTarget = target;
+      st.lastTarget = base;
       state.set(b.id, st);
-      const off = ((st.phi - target) * 180) / Math.PI;
+      const off = ((st.phi - base) * 180) / Math.PI;
       const clamped = Math.max(-170, Math.min(170, off));
       result.get(b.id)![f] = clamped;
       extra.set(b.id, clamped);

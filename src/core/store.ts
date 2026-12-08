@@ -1,6 +1,7 @@
 import { create } from 'zustand';
-import { removeKey, setKey } from './interpolate';
-import { descendants } from './rig';
+import type { Effect } from './effects';
+import { evaluateTrack, removeKey, setKey } from './interpolate';
+import { bonePoseAt, descendants } from './rig';
 import {
   emptyTracks,
   newProject,
@@ -12,6 +13,7 @@ import {
   type Interp,
   type Keyframe,
   type Layer,
+  type Pose,
   type Project,
   type ProjectSettings,
   type TrackProp,
@@ -70,6 +72,18 @@ interface EditorState {
   deleteKeysAt: (boneId: string, frame: number) => void;
   applyKeys: (boneId: string, keys: { prop: TrackProp; frame: number; value: number; interp: Interp }[]) => void;
   setKeyInterp: (boneId: string, frame: number, interp: Interp) => void;
+
+  // effets
+  selectedEffectId: string | null;
+  addEffect: (e: Effect) => void;
+  updateEffect: (id: string, patch: Partial<Effect>) => void;
+  deleteEffect: (id: string) => void;
+  selectEffect: (id: string | null) => void;
+
+  // expressions / poses
+  savePose: (name: string, rootBoneId: string) => void;
+  applyPose: (poseId: string, interp?: Interp) => void;
+  deletePose: (poseId: string) => void;
 
   // UI
   setFrame: (f: number) => void;
@@ -294,6 +308,60 @@ export const useEditor = create<EditorState>((set, get) => ({
       return { ...p, tracks: { ...p.tracks, [boneId]: mapTracks(t, upd) } };
     }),
 
+  selectedEffectId: null,
+  addEffect: (e) => {
+    get().commit((p) => ({ ...p, effects: [...(p.effects ?? []), e] }));
+    set({ selectedEffectId: e.id, selectedBoneId: null, selectedLayerId: null });
+  },
+  updateEffect: (id, patch) =>
+    get().commit((p) => ({ ...p, effects: (p.effects ?? []).map((e) => (e.id === id ? { ...e, ...patch } : e)) })),
+  deleteEffect: (id) => {
+    get().commit((p) => ({ ...p, effects: (p.effects ?? []).filter((e) => e.id !== id) }));
+    if (get().selectedEffectId === id) set({ selectedEffectId: null });
+  },
+  selectEffect: (id) => set({ selectedEffectId: id, ...(id ? { selectedBoneId: null, selectedLayerId: null } : {}) }),
+
+  savePose: (name, rootBoneId) => {
+    const { project, frame } = get();
+    const ids = [rootBoneId, ...descendants(project, rootBoneId)];
+    const bones: Pose['bones'] = {};
+    for (const id of ids) {
+      const pose = bonePoseAt(project, id, frame);
+      bones[id] = { rotation: pose.rotationDeg, tx: pose.tx, ty: pose.ty, scaleX: pose.scaleX, scaleY: pose.scaleY };
+    }
+    // la pose racine ne garde pas sa rotation/position : une expression ne doit pas faire bouger la tête entière
+    bones[rootBoneId] = {};
+    const drawings: Pose['drawings'] = {};
+    for (const l of project.layers) {
+      if (!l.boneId || !ids.includes(l.boneId) || !l.drawings?.length) continue;
+      const k = l.drawingKeys ?? [];
+      drawings[l.id] = k.length && frame >= k[0].frame ? Math.round(evaluateTrack(k, frame)) : 0;
+    }
+    get().commit((p) => ({ ...p, poses: [...(p.poses ?? []), { id: uid('pose'), name, bones, drawings }] }));
+  },
+  applyPose: (poseId, interp = 'ease') => {
+    const { project, frame } = get();
+    const pose = project.poses?.find((x) => x.id === poseId);
+    if (!pose) return;
+    get().commit((p) => {
+      const tracks = { ...p.tracks };
+      for (const [bid, vals] of Object.entries(pose.bones)) {
+        if (!p.bones.some((b) => b.id === bid)) continue;
+        let t = { ...(tracks[bid] ?? emptyTracks()) };
+        for (const prop of TRACK_PROPS) {
+          const v = vals[prop];
+          if (v !== undefined) t = { ...t, [prop]: setKey(t[prop] ?? [], frame, v, interp) };
+        }
+        tracks[bid] = t;
+      }
+      const layers = p.layers.map((l) =>
+        pose.drawings[l.id] !== undefined ? { ...l, drawingKeys: setKey(l.drawingKeys ?? [], frame, pose.drawings[l.id], 'constant') } : l,
+      );
+      return { ...p, tracks, layers };
+    });
+  },
+  deletePose: (poseId) => get().commit((p) => ({ ...p, poses: (p.poses ?? []).filter((x) => x.id !== poseId) })),
+
   setFrame: (f) => {
     const max = get().project.settings.durationFrames - 1;
     set({ frame: Math.max(0, Math.min(max, Math.round(f))) });
@@ -302,6 +370,7 @@ export const useEditor = create<EditorState>((set, get) => ({
   setTool: (tool) => set({ tool }),
   select: ({ layerId, boneId }) =>
     set({
+      selectedEffectId: layerId || boneId ? null : get().selectedEffectId,
       selectedLayerId: layerId === undefined ? get().selectedLayerId : layerId,
       selectedBoneId: boneId === undefined ? get().selectedBoneId : boneId,
     }),

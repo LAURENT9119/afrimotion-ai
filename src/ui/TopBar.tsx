@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react';
 import { readImageFile } from '../core/images';
 import { readPsdFile } from '../core/psd';
-import { demoProject } from '../core/demo';
+import { demoEmotions, demoProject } from '../core/demo';
 import { parseProject, serializeProject } from '../core/serialize';
 import { useEditor, type Tool } from '../core/store';
 import { uid } from '../core/types';
@@ -88,7 +88,10 @@ export function TopBar() {
         <button onClick={() => projInput.current?.click()}>Ouvrir…</button>
         <button onClick={save} title="Ctrl+S" data-testid="save">Enregistrer{s.dirty ? ' •' : ''}</button>
         <button onClick={() => confirmDiscard() && (s.loadProject(demoProject()), s.setStatus('Démo chargée : appuyez sur Lecture.'))} data-testid="demo">
-          Démo
+          Démo saut
+        </button>
+        <button onClick={() => confirmDiscard() && (s.loadProject(demoEmotions()), s.setStatus('Démo émotions : 6 expressions dans le panneau, vent, pluie, explosion, mer.'))} data-testid="demo-emotions">
+          Démo émotions
         </button>
       </div>
       <div className="group">
