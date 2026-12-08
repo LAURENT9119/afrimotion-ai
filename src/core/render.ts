@@ -1,7 +1,69 @@
-import { getImage } from './images';
-import { apply, type Mat } from './math2d';
+import { drawMeshGL } from './glmesh';
+import { getAlphaSampler, getImage } from './images';
+import { apply, invert, multiply, type Mat } from './math2d';
+import { buildMesh, skinVertices, type Mesh } from './mesh';
 import { boneLength, computePose, layerTransform } from './rig';
-import type { Project } from './types';
+import type { Bone, Layer, Project } from './types';
+
+const meshCache = new WeakMap<Bone[], Map<string, Mesh>>();
+
+export function meshFor(project: Project, layer: Layer): Mesh | null {
+  const asset = project.assets[layer.assetId];
+  const ids = (layer.meshBones?.length ? layer.meshBones : layer.boneId ? [layer.boneId] : []).filter((id) =>
+    project.bones.some((b) => b.id === id),
+  );
+  if (!asset || !ids.length) return null;
+  let byLayer = meshCache.get(project.bones);
+  if (!byLayer) meshCache.set(project.bones, (byLayer = new Map()));
+  const key = `${layer.id}|${asset.id}|${layer.x}|${layer.y}|${ids.join(',')}`;
+  let mesh = byLayer.get(key);
+  if (!mesh) {
+    const alpha = getAlphaSampler(asset);
+    if (!alpha) return null;
+    mesh = buildMesh(asset.width, asset.height, layer.x, layer.y, ids.map((id) => project.bones.find((b) => b.id === id)!), alpha);
+    byLayer.set(key, mesh);
+  }
+  return mesh;
+}
+
+/** Dessine une image déformée triangle par triangle (affine par triangle). */
+function drawMesh(ctx: CanvasRenderingContext2D, img: CanvasImageSource, mesh: Mesh, world: Float32Array, iw: number, ih: number) {
+  const t = ctx.getTransform();
+  const px = 0.6 / (Math.hypot(t.a, t.b) || 1); // recouvrement pour masquer les jointures
+  const { verts, tris } = mesh;
+  for (let i = 0; i < tris.length; i += 3) {
+    const a = tris[i] * 2;
+    const b = tris[i + 1] * 2;
+    const c = tris[i + 2] * 2;
+    const u0 = verts[a], v0 = verts[a + 1], u1 = verts[b], v1 = verts[b + 1], u2 = verts[c], v2 = verts[c + 1];
+    const x0 = world[a], y0 = world[a + 1], x1 = world[b], y1 = world[b + 1], x2 = world[c], y2 = world[c + 1];
+    const S: Mat = [u1 - u0, v1 - v0, u2 - u0, v2 - v0, u0, v0];
+    const D: Mat = [x1 - x0, y1 - y0, x2 - x0, y2 - y0, x0, y0];
+    const M = multiply(D, invert(S));
+    const cx = (x0 + x1 + x2) / 3;
+    const cy = (y0 + y1 + y2) / 3;
+    const grow = (x: number, y: number): [number, number] => {
+      const dx = x - cx;
+      const dy = y - cy;
+      const l = Math.hypot(dx, dy) || 1;
+      return [x + (dx / l) * px, y + (dy / l) * px];
+    };
+    ctx.save();
+    ctx.beginPath();
+    ctx.moveTo(...grow(x0, y0));
+    ctx.lineTo(...grow(x1, y1));
+    ctx.lineTo(...grow(x2, y2));
+    ctx.closePath();
+    ctx.clip();
+    ctx.transform(...M);
+    const sx = Math.max(0, Math.floor(Math.min(u0, u1, u2)) - 1);
+    const sy = Math.max(0, Math.floor(Math.min(v0, v1, v2)) - 1);
+    const sw = Math.min(iw, Math.ceil(Math.max(u0, u1, u2)) + 1) - sx;
+    const sh = Math.min(ih, Math.ceil(Math.max(v0, v1, v2)) + 1) - sy;
+    if (sw > 0 && sh > 0) ctx.drawImage(img, sx, sy, sw, sh, sx, sy, sw, sh);
+    ctx.restore();
+  }
+}
 
 export interface RenderOptions {
   /** null = pose de repos (mode rig). */
@@ -22,6 +84,20 @@ export function drawLayers(ctx: CanvasRenderingContext2D, project: Project, fram
     const asset = project.assets[layer.assetId];
     const img = asset && getImage(asset);
     if (!img) continue;
+    if (layer.deform === 'mesh') {
+      const mesh = meshFor(project, layer);
+      if (mesh) {
+        const world = skinVertices(mesh, layer.x, layer.y, project, pose);
+        if (!drawMeshGL(ctx, img, mesh, world, asset.width, asset.height, alpha)) {
+          // repli sans WebGL : triangles en Canvas 2D
+          ctx.save();
+          ctx.globalAlpha = alpha;
+          drawMesh(ctx, img, mesh, world, asset.width, asset.height);
+          ctx.restore();
+        }
+        continue;
+      }
+    }
     const m = layerTransform(project, layer.id, pose);
     ctx.save();
     ctx.globalAlpha = alpha;

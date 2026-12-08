@@ -6,8 +6,11 @@ import {
   newProject,
   uid,
   type Asset,
+  TRACK_PROPS,
   type Bone,
+  type BoneTracks,
   type Interp,
+  type Keyframe,
   type Layer,
   type Project,
   type ProjectSettings,
@@ -61,6 +64,7 @@ interface EditorState {
   // clés
   setBoneKey: (boneId: string, prop: TrackProp, value: number) => void;
   deleteKeysAt: (boneId: string, frame: number) => void;
+  applyKeys: (boneId: string, keys: { prop: TrackProp; frame: number; value: number; interp: Interp }[]) => void;
   setKeyInterp: (boneId: string, frame: number, interp: Interp) => void;
 
   // UI
@@ -222,19 +226,22 @@ export const useEditor = create<EditorState>((set, get) => ({
     const frame = get().frame;
     get().commit((p) => {
       const t = p.tracks[boneId] ?? emptyTracks();
-      return { ...p, tracks: { ...p.tracks, [boneId]: { ...t, [prop]: setKey(t[prop], frame, value) } } };
+      return { ...p, tracks: { ...p.tracks, [boneId]: { ...t, [prop]: setKey(t[prop] ?? [], frame, value) } } };
     });
   },
+  applyKeys: (boneId, keys) =>
+    get().commit((p) => {
+      let t = { ...(p.tracks[boneId] ?? emptyTracks()) };
+      for (const k of keys) t = { ...t, [k.prop]: setKey(t[k.prop] ?? [], k.frame, k.value, k.interp) };
+      return { ...p, tracks: { ...p.tracks, [boneId]: t } };
+    }),
   deleteKeysAt: (boneId, frame) =>
     get().commit((p) => {
       const t = p.tracks[boneId];
       if (!t) return p;
       return {
         ...p,
-        tracks: {
-          ...p.tracks,
-          [boneId]: { rotation: removeKey(t.rotation, frame), tx: removeKey(t.tx, frame), ty: removeKey(t.ty, frame) },
-        },
+        tracks: { ...p.tracks, [boneId]: mapTracks(t, (ks) => removeKey(ks, frame)) },
       };
     }),
   setKeyInterp: (boneId, frame, interp) =>
@@ -242,7 +249,7 @@ export const useEditor = create<EditorState>((set, get) => ({
       const t = p.tracks[boneId];
       if (!t) return p;
       const upd = (ks: typeof t.rotation) => ks.map((k) => (k.frame === frame ? { ...k, interp } : k));
-      return { ...p, tracks: { ...p.tracks, [boneId]: { rotation: upd(t.rotation), tx: upd(t.tx), ty: upd(t.ty) } } };
+      return { ...p, tracks: { ...p.tracks, [boneId]: mapTracks(t, upd) } };
     }),
 
   setFrame: (f) => {
@@ -259,6 +266,12 @@ export const useEditor = create<EditorState>((set, get) => ({
   setOnionSkin: (onionSkin) => set({ onionSkin }),
   setStatus: (text, kind = 'info') => set({ status: { text, kind } }),
 }));
+
+function mapTracks(t: BoneTracks, fn: (k: Keyframe[]) => Keyframe[]): BoneTracks {
+  const out = emptyTracks();
+  for (const prop of TRACK_PROPS) out[prop] = fn(t[prop] ?? []);
+  return out;
+}
 
 function sanitizeSelection() {
   const s = useEditor.getState();

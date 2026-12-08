@@ -38,11 +38,11 @@ describe('interpolation', () => {
 function armProject(): Project {
   const p = newProject();
   p.bones = [
-    { id: 'upper', name: 'Bras', parentId: null, headX: 100, headY: 100, tailX: 200, tailY: 100 },
-    { id: 'lower', name: 'Avant-bras', parentId: 'upper', headX: 200, headY: 100, tailX: 300, tailY: 100 },
+    { id: 'upper', name: 'Bras', parentId: null, headX: 100, headY: 100, tailX: 200, tailY: 100, spring: null },
+    { id: 'lower', name: 'Avant-bras', parentId: 'upper', headX: 200, headY: 100, tailX: 300, tailY: 100, spring: null },
   ];
   p.assets.a = { id: 'a', name: 'a', dataUrl: 'data:image/png;base64,AAAA', width: 10, height: 10, origin: 'import' };
-  p.layers = [{ id: 'L', name: 'main', assetId: 'a', x: 290, y: 95, boneId: 'lower', visible: true }];
+  p.layers = [{ id: 'L', name: 'main', assetId: 'a', x: 290, y: 95, boneId: 'lower', visible: true, deform: 'rigid', meshBones: [] }];
   p.tracks.upper = { ...emptyTracks(), rotation: [{ frame: 0, value: 0, interp: 'linear' }, { frame: 10, value: 90, interp: 'linear' }] };
   return p;
 }

@@ -79,3 +79,6 @@ details summary { cursor: pointer; color: var(--muted); margin: 4px 0 8px; }
 .status { grid-row: 5; display: flex; padding: 4px 12px; background: #111114; color: var(--muted); font-size: 12px; border-top: 1px solid var(--line); }
 .status.error { color: #fca5a5; }
 .status .right { margin-left: auto; color: #52525b; }
+.panel h4 { margin: 14px 0 6px; font-size: 12px; color: var(--text); }
+.panel input[type='range'] { padding: 0; }
+.checklist { display: flex; flex-direction: column; gap: 4px; margin: -2px 0 10px 4px; }

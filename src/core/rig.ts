@@ -1,6 +1,6 @@
 import { evaluateTrack } from './interpolate';
 import { DEG, IDENTITY, invert, multiply, rotate, translate, type Mat } from './math2d';
-import type { Bone, Project } from './types';
+import { TRACK_DEFAULT, type Bone, type Project, type TrackProp } from './types';
 
 /** Transformation monde de l'os au repos : origine sur la tête, axe X vers la queue. */
 export function restWorld(bone: Bone): Mat {
@@ -16,28 +16,37 @@ export interface BonePose {
   rotationDeg: number;
   tx: number;
   ty: number;
+  /** Étirement le long de l'os (squash & stretch). */
+  scaleX: number;
+  /** Épaisseur perpendiculaire à l'os. */
+  scaleY: number;
 }
+
+const REST_POSE: BonePose = { rotationDeg: 0, tx: 0, ty: 0, scaleX: 1, scaleY: 1 };
 
 export function bonePoseAt(project: Project, boneId: string, frame: number): BonePose {
   const t = project.tracks[boneId];
-  if (!t) return { rotationDeg: 0, tx: 0, ty: 0 };
-  return {
-    rotationDeg: evaluateTrack(t.rotation, frame),
-    tx: evaluateTrack(t.tx, frame),
-    ty: evaluateTrack(t.ty, frame),
-  };
+  if (!t) return { ...REST_POSE };
+  const v = (p: TrackProp) => evaluateTrack(t[p] ?? [], frame, TRACK_DEFAULT[p]);
+  return { rotationDeg: v('rotation'), tx: v('tx'), ty: v('ty'), scaleX: v('scaleX'), scaleY: v('scaleY') };
+}
+
+function scale(sx: number, sy: number): Mat {
+  return [sx, 0, 0, sy, 0, 0];
 }
 
 /**
  * Cinématique directe : transformations monde posées de chaque os.
- * posed(os) = posed(parent) * inv(rest(parent)) * T(tx,ty) * rest(os) * R(rotation)
+ * posed(os) = posed(parent) * inv(rest(parent)) * T(tx,ty) * rest(os) * R(rotation) * S(scaleX, scaleY)
  * La translation s'exprime dans l'espace du parent (ou du projet pour une racine).
  * Si `frame` vaut null, renvoie la pose de repos.
+ * `extraRotDeg` ajoute une rotation (utilisée par le mouvement secondaire).
  */
-export function computePose(project: Project, frame: number | null): Map<string, Mat> {
+export function computePose(project: Project, frame: number | null, extraRotDeg?: Map<string, number>): Map<string, Mat> {
   const byId = new Map(project.bones.map((b) => [b.id, b]));
   const out = new Map<string, Mat>();
   const visiting = new Set<string>();
+  const springs = frame === null || extraRotDeg ? null : springOffsets(project);
 
   const solve = (bone: Bone): Mat => {
     const cached = out.get(bone.id);
@@ -45,13 +54,14 @@ export function computePose(project: Project, frame: number | null): Map<string,
     if (visiting.has(bone.id)) return restWorld(bone); // protection contre un cycle
     visiting.add(bone.id);
     const rest = restWorld(bone);
-    const pose = frame === null ? { rotationDeg: 0, tx: 0, ty: 0 } : bonePoseAt(project, bone.id, frame);
+    const pose = frame === null ? REST_POSE : bonePoseAt(project, bone.id, frame);
+    const extra = (extraRotDeg?.get(bone.id) ?? 0) + (springs?.get(bone.id)?.[frame as number] ?? 0);
     const parent = bone.parentId ? byId.get(bone.parentId) : undefined;
     let parentDelta: Mat = IDENTITY;
     if (parent) parentDelta = multiply(solve(parent), invert(restWorld(parent)));
     const m = multiply(
       multiply(parentDelta, translate(pose.tx, pose.ty)),
-      multiply(rest, rotate(pose.rotationDeg * DEG)),
+      multiply(multiply(rest, rotate((pose.rotationDeg + extra) * DEG)), scale(pose.scaleX, pose.scaleY)),
     );
     out.set(bone.id, m);
     visiting.delete(bone.id);
@@ -61,6 +71,87 @@ export function computePose(project: Project, frame: number | null): Map<string,
   project.bones.forEach(solve);
   return out;
 }
+
+// ---------------------------------------------------------------------------
+// Mouvement secondaire (follow-through) : simulation ressort amorti, déterministe.
+
+const springCache = new WeakMap<Project, Map<string, Float32Array>>();
+
+function worldAngle(m: Mat): number {
+  return Math.atan2(m[1], m[0]);
+}
+
+function wrap(a: number): number {
+  while (a > Math.PI) a -= 2 * Math.PI;
+  while (a < -Math.PI) a += 2 * Math.PI;
+  return a;
+}
+
+/** Ordre parents avant enfants. */
+function topoOrder(project: Project): Bone[] {
+  const byId = new Map(project.bones.map((b) => [b.id, b]));
+  const depth = (b: Bone) => {
+    let d = 0;
+    let cur: Bone | undefined = b;
+    const seen = new Set<string>();
+    while (cur?.parentId && !seen.has(cur.id) && d < 100) {
+      seen.add(cur.id);
+      cur = byId.get(cur.parentId);
+      d++;
+    }
+    return d;
+  };
+  return [...project.bones].sort((a, b) => depth(a) - depth(b));
+}
+
+/**
+ * Pour chaque os « ressort », décalage de rotation (degrés) à chaque image :
+ * l'os vise sa pose animée mais garde son inertie, ce qui crée retard et rebond.
+ * Le calcul part toujours de l'image 0 : même projet = même résultat.
+ */
+export function springOffsets(project: Project): Map<string, Float32Array> {
+  const cached = springCache.get(project);
+  if (cached) return cached;
+  const result = new Map<string, Float32Array>();
+  const springBones = topoOrder(project).filter((b) => b.spring);
+  springCache.set(project, result);
+  if (!springBones.length) return result;
+
+  const n = project.settings.durationFrames;
+  const dt = 1 / project.settings.fps;
+  const SUB = 8;
+  const h = dt / SUB;
+  const state = new Map<string, { phi: number; v: number; lastTarget: number }>();
+  const extra = new Map<string, number>();
+  for (const b of springBones) result.set(b.id, new Float32Array(n));
+
+  for (let f = 0; f < n; f++) {
+    for (const b of springBones) {
+      extra.set(b.id, 0);
+      const target0 = worldAngle(computePose(project, f, extra).get(b.id)!);
+      const s = state.get(b.id);
+      // cible « dépliée » pour éviter les sauts de ±360°
+      const target = s ? s.lastTarget + wrap(target0 - s.lastTarget) : target0;
+      const st = s ?? { phi: target, v: 0, lastTarget: target };
+      const k = 30 + 900 * Math.pow(b.spring!.stiffness, 2); // raideur (1/s²)
+      const c = 2 * Math.sqrt(k) * (0.08 + 0.92 * b.spring!.damping); // amortissement
+      for (let i = 0; i < SUB; i++) {
+        const a = k * (target - st.phi) - c * st.v;
+        st.v += a * h;
+        st.phi += st.v * h;
+      }
+      st.lastTarget = target;
+      state.set(b.id, st);
+      const off = ((st.phi - target) * 180) / Math.PI;
+      const clamped = Math.max(-170, Math.min(170, off));
+      result.get(b.id)![f] = clamped;
+      extra.set(b.id, clamped);
+    }
+  }
+  return result;
+}
+
+// ---------------------------------------------------------------------------
 
 /** Transformation monde d'un calque à partir des poses d'os (calque rigide lié à un os). */
 export function layerTransform(project: Project, layerId: string, pose: Map<string, Mat>): Mat {

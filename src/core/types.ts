@@ -2,7 +2,21 @@
 
 export const PROJECT_FORMAT_VERSION = 1;
 
-export type Interp = 'linear' | 'ease' | 'constant';
+export type Interp =
+  | 'linear'
+  | 'ease'
+  | 'ease-in'
+  | 'ease-out'
+  | 'anticipation'
+  | 'overshoot'
+  | 'anticipation-overshoot'
+  | 'bounce'
+  | 'elastic'
+  | 'constant';
+
+export const INTERPS: Interp[] = [
+  'ease', 'linear', 'ease-in', 'ease-out', 'anticipation', 'overshoot', 'anticipation-overshoot', 'bounce', 'elastic', 'constant',
+];
 
 export interface Keyframe {
   frame: number;
@@ -11,7 +25,12 @@ export interface Keyframe {
   interp: Interp;
 }
 
-export type TrackProp = 'rotation' | 'tx' | 'ty';
+export type TrackProp = 'rotation' | 'tx' | 'ty' | 'scaleX' | 'scaleY';
+
+export const TRACK_PROPS: TrackProp[] = ['rotation', 'tx', 'ty', 'scaleX', 'scaleY'];
+
+/** Valeur neutre d'une propriété quand la piste est vide. */
+export const TRACK_DEFAULT: Record<TrackProp, number> = { rotation: 0, tx: 0, ty: 0, scaleX: 1, scaleY: 1 };
 
 export type BoneTracks = Record<TrackProp, Keyframe[]>;
 
@@ -24,6 +43,15 @@ export interface Bone {
   headY: number;
   tailX: number;
   tailY: number;
+  /** Mouvement secondaire : l'os suit son parent avec retard et rebond (cheveux, tissus…). */
+  spring?: SpringSettings | null;
+}
+
+export interface SpringSettings {
+  /** 0 = très souple, 1 = raide. */
+  stiffness: number;
+  /** 0 = oscille longtemps, 1 = s'arrête vite. */
+  damping: number;
 }
 
 export interface Asset {
@@ -46,6 +74,10 @@ export interface Layer {
   y: number;
   boneId: string | null;
   visible: boolean;
+  /** rigide : suit un seul os ; maillage : se déforme avec l'os, son parent et ses enfants. */
+  deform?: 'rigid' | 'mesh';
+  /** Os qui déforment le maillage (mode maillage). */
+  meshBones?: string[];
 }
 
 export interface ProjectSettings {
@@ -69,7 +101,7 @@ export interface Project {
 }
 
 export function emptyTracks(): BoneTracks {
-  return { rotation: [], tx: [], ty: [] };
+  return { rotation: [], tx: [], ty: [], scaleX: [], scaleY: [] };
 }
 
 export function newProject(partial: Partial<ProjectSettings> = {}): Project {

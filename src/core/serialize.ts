@@ -1,4 +1,4 @@
-import { PROJECT_FORMAT_VERSION, emptyTracks, type Keyframe, type Project } from './types';
+import { INTERPS, PROJECT_FORMAT_VERSION, TRACK_PROPS, emptyTracks, type Keyframe, type Project, type SpringSettings } from './types';
 
 export class ProjectFormatError extends Error {}
 
@@ -24,9 +24,14 @@ function keys(v: unknown, field: string): Keyframe[] {
     .map((k, i) => ({
       frame: Math.round(num(k?.frame, `${field}[${i}].frame`, 0, 1e6)),
       value: num(k?.value, `${field}[${i}].value`),
-      interp: (['linear', 'ease', 'constant'].includes(k?.interp) ? k.interp : 'linear') as Keyframe['interp'],
+      interp: (INTERPS.includes(k?.interp) ? k.interp : 'linear') as Keyframe['interp'],
     }))
     .sort((a, b) => a.frame - b.frame);
+}
+
+function spring(v: any, field: string): SpringSettings | null {
+  if (!v) return null;
+  return { stiffness: num(v.stiffness, `${field}.stiffness`, 0, 1), damping: num(v.damping, `${field}.damping`, 0, 1) };
 }
 
 export function serializeProject(p: Project): string {
@@ -92,6 +97,7 @@ export function parseProject(text: string): Project {
       headY: num(b.headY, `bones[${i}].headY`),
       tailX: num(b.tailX, `bones[${i}].tailX`),
       tailY: num(b.tailY, `bones[${i}].tailY`),
+      spring: spring(b.spring, `bones[${i}].spring`),
     });
   }
   for (const b of project.bones) if (b.parentId && !boneIds.has(b.parentId)) b.parentId = null;
@@ -107,15 +113,15 @@ export function parseProject(text: string): Project {
       y: num(l.y, `layers[${i}].y`),
       boneId: typeof l.boneId === 'string' && boneIds.has(l.boneId) ? l.boneId : null,
       visible: l.visible !== false,
+      deform: l.deform === 'mesh' ? 'mesh' : 'rigid',
+      meshBones: Array.isArray(l.meshBones) ? l.meshBones.filter((id: unknown) => typeof id === 'string' && boneIds.has(id)) : [],
     });
   }
 
   for (const [id, t] of Object.entries<any>(raw.tracks ?? {})) {
     if (!boneIds.has(id)) continue;
     const tr = emptyTracks();
-    tr.rotation = keys(t?.rotation, `tracks.${id}.rotation`);
-    tr.tx = keys(t?.tx, `tracks.${id}.tx`);
-    tr.ty = keys(t?.ty, `tracks.${id}.ty`);
+    for (const prop of TRACK_PROPS) tr[prop] = keys(t?.[prop], `tracks.${id}.${prop}`);
     project.tracks[id] = tr;
   }
   return project;
