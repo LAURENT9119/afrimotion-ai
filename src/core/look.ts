@@ -19,7 +19,7 @@ export const DEFAULT_LOOK: LayerLook = {
 };
 
 export function lookActive(l?: LayerLook): l is LayerLook {
-  return !!l && (l.tintAmount > 0 || l.rimWidth > 0 || l.shadow > 0);
+  return !!l && (l.tintAmount > 0 || l.rimWidth > 0 || l.shadow > 0 || (l.toneAmount ?? 0) > 0);
 }
 
 const pool: HTMLCanvasElement[] = [];
@@ -40,7 +40,7 @@ function scratch(i: number, w: number, h: number) {
 }
 
 /** Dessine `draw` (qui peint le calque avec la transformation courante) avec lumière et ombre. */
-export function drawWithLook(ctx: CanvasRenderingContext2D, look: LayerLook, draw: (c: CanvasRenderingContext2D) => void) {
+export function drawWithLook(ctx: CanvasRenderingContext2D, look: LayerLook, draw: (c: CanvasRenderingContext2D) => void, opacity = 1) {
   const W = ctx.canvas.width;
   const H = ctx.canvas.height;
   const t = ctx.getTransform();
@@ -82,6 +82,30 @@ export function drawWithLook(ctx: CanvasRenderingContext2D, look: LayerLook, dra
     lctx.globalCompositeOperation = 'source-over';
   }
 
+  // ambiance d'un croquis : carte de dégradé (noir -> sombre, blanc -> clair)
+  if ((look.toneAmount ?? 0) > 0 && look.toneDark && look.toneLight) {
+    const { c: alpha, ctx: actx } = scratch(2, W, H);
+    actx.drawImage(layer, 0, 0);
+    const { c: orig, ctx: octx } = scratch(3, W, H);
+    octx.drawImage(layer, 0, 0);
+    lctx.globalCompositeOperation = 'multiply';
+    lctx.fillStyle = look.toneLight;
+    lctx.fillRect(0, 0, W, H);
+    lctx.globalCompositeOperation = 'screen';
+    lctx.fillStyle = look.toneDark;
+    lctx.fillRect(0, 0, W, H);
+    lctx.globalCompositeOperation = 'destination-in';
+    lctx.drawImage(alpha, 0, 0);
+    if ((look.toneAmount ?? 1) < 1) {
+      // mélange partiel avec le croquis d'origine
+      lctx.globalCompositeOperation = 'source-over';
+      lctx.globalAlpha = 1 - (look.toneAmount ?? 1);
+      lctx.drawImage(orig, 0, 0);
+      lctx.globalAlpha = 1;
+    }
+    lctx.globalCompositeOperation = 'source-over';
+  }
+
   // liseré : bord du dessin tourné vers la lumière
   if (look.rimWidth > 0) {
     const { c: rim, ctx: rctx } = scratch(1, W, H);
@@ -105,6 +129,18 @@ export function drawWithLook(ctx: CanvasRenderingContext2D, look: LayerLook, dra
 
   ctx.save();
   ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.globalAlpha *= opacity;
   ctx.drawImage(layer, 0, 0);
   ctx.restore();
 }
+
+/** Ambiances prêtes pour colorer un storyboard au crayon. */
+export const AMBIANCES: Record<string, { label: string; dark: string; light: string; amount: number }> = {
+  sepia: { label: 'Sépia (souvenir)', dark: '#2b1a10', light: '#f3e2c3', amount: 1 },
+  sunset: { label: 'Coucher de soleil', dark: '#3a1020', light: '#ffd9a0', amount: 1 },
+  day: { label: 'Jour', dark: '#23202e', light: '#ffeccc', amount: 0.95 },
+  night: { label: 'Nuit', dark: '#060b1f', light: '#9fb6e8', amount: 1 },
+  rain: { label: 'Pluie / gris', dark: '#141a20', light: '#c9d3da', amount: 1 },
+  romance: { label: 'Rose tendre', dark: '#2a0f1f', light: '#ffd6e0', amount: 0.9 },
+  jungle: { label: 'Forêt', dark: '#0c2116', light: '#e3f2c8', amount: 1 },
+};

@@ -9,7 +9,7 @@ import { removeBackground, resizeAsset, trimAsset } from '../core/cut';
 import { evaluateTrack as evalKeys } from '../core/interpolate';
 import { evaluateTrack } from '../core/interpolate';
 import { suggestMeshBones } from '../core/mesh';
-import { DEFAULT_LOOK } from '../core/look';
+import { AMBIANCES, DEFAULT_LOOK } from '../core/look';
 import { PRESETS } from '../core/presets';
 import { boneLength, descendants } from '../core/rig';
 import { useEditor } from '../core/store';
@@ -234,6 +234,7 @@ export function Properties() {
           <div className="row">
             <NumField label="Visible de l’image" value={(layer.from ?? 0) + 1} min={1} onChange={(v) => s.updateLayer(layer.id, { from: Math.max(0, Math.round(v) - 1) })} />
             <NumField label="à l’image" value={(layer.to ?? st.durationFrames - 1) + 1} min={1} onChange={(v) => s.updateLayer(layer.id, { to: Math.max(0, Math.round(v) - 1) })} />
+            <NumField label="Fondu (images)" value={layer.fade ?? 0} min={0} onChange={(v) => s.updateLayer(layer.id, { fade: Math.max(0, Math.round(v)) })} />
           </div>
           <div className="row buttons">
             <button onClick={() => s.moveLayer(layer.id, 1)} title="Passer devant">↑ Devant</button>
@@ -244,8 +245,32 @@ export function Properties() {
             const asset0 = project.assets[layer.assetId];
             const look = layer.look ?? { ...DEFAULT_LOOK, shadowGround: Math.round(layer.y + (asset0?.height ?? 0)) };
             const setLook = (patch: Partial<typeof look>) => s.updateLayer(layer.id, { look: { ...look, ...patch } });
+            const amb = Object.entries(AMBIANCES).find(([, a]) => a.dark === look.toneDark && a.light === look.toneLight)?.[0] ?? '';
+            const setAmb = (key: string, all: boolean) => {
+              const a = AMBIANCES[key];
+              const patch = a ? { toneDark: a.dark, toneLight: a.light, toneAmount: a.amount } : { toneAmount: 0 };
+              const targets = all ? project.layers.filter((l) => /^Plan \d+/.test(l.name)) : [layer];
+              for (const l of targets) {
+                const base = l.look ?? { ...DEFAULT_LOOK, shadowGround: Math.round(l.y + (project.assets[l.assetId]?.height ?? 0)) };
+                s.updateLayer(l.id, { look: { ...base, ...patch } });
+              }
+            };
             return (
               <>
+                <div className="row">
+                  <label>
+                    Ambiance couleur
+                    <select value={amb} onChange={(e) => setAmb(e.target.value, false)} data-testid="ambiance">
+                      <option value="">— aucune —</option>
+                      {Object.entries(AMBIANCES).map(([k, a]) => (
+                        <option key={k} value={k}>{a.label}</option>
+                      ))}
+                    </select>
+                  </label>
+                  {/^Plan \d+/.test(layer.name) && amb && (
+                    <button onClick={() => setAmb(amb, true)} title="Même ambiance pour tous les plans de l'animatique">Tous les plans</button>
+                  )}
+                </div>
                 <div className="row">
                   <label>
                     Teinte

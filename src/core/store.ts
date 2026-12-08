@@ -82,7 +82,12 @@ interface EditorState {
   deleteLayer: (id: string) => void;
   replaceLayerWithCut: (layerId: string, remainder: Asset, cut: Asset, cutX: number, cutY: number) => void;
   /** Animatique : chaque case du storyboard devient un plan plein cadre, à la suite. */
-  buildAnimatic: (sheetLayerId: string | null, shots: { asset: Asset; seconds: number }[], size: { width: number; height: number }) => void;
+  buildAnimatic: (
+    sheetLayerId: string | null,
+    shots: { asset: Asset; seconds: number; caption?: Asset | null; focus?: { x: number; y: number } }[],
+    size: { width: number; height: number },
+    opts?: { fade?: number; motion?: boolean },
+  ) => void;
   /** Remplace un calque par ses pièces séparées (découpage automatique d'une planche). */
   splitLayer: (layerId: string, pieces: { asset: Asset; x: number; y: number }[]) => void;
 
@@ -279,40 +284,66 @@ export const useEditor = create<EditorState>((set, get) => ({
     get().commit((p) => ({ ...p, layers: p.layers.filter((l) => l.id !== id) }));
     if (get().selectedLayerId === id) set({ selectedLayerId: null });
   },
-  buildAnimatic: (sheetLayerId, shots, size) => {
+  buildAnimatic: (sheetLayerId, shots, size, opts = {}) => {
+    const fade = opts.fade ?? 6;
+    const motion = opts.motion ?? true;
     get().commit((p0) => {
       const p = { ...p0, settings: { ...p0.settings, width: size.width, height: size.height } };
       const fps = p.settings.fps;
       let t = 0;
       const layers = p.layers.filter((l) => l.id !== sheetLayerId);
-      const cam = emptyCamera();
+      const bones = [...p.bones];
+      const tracks = { ...p.tracks };
+      const assets = { ...p.assets };
       shots.forEach((s, i) => {
         const len = Math.max(1, Math.round(s.seconds * fps));
-        layers.push({
-          id: uid('layer'),
-          name: `Plan ${i + 1}`,
-          assetId: s.asset.id,
-          x: Math.round((size.width - s.asset.width) / 2),
-          y: Math.round((size.height - s.asset.height) / 2),
-          boneId: null,
-          visible: true,
-          from: t,
-          to: t + len - 1,
-        });
-        // léger travelling avant sur chaque plan, alterné, pour que l'animatique respire
-        const dir = i % 2 ? -1 : 1;
-        cam.zoom = setKey(setKey(cam.zoom, t, 1, 'linear'), t + len - 1, 1.06, 'constant');
-        cam.x = setKey(setKey(cam.x, t, size.width / 2, 'linear'), t + len - 1, size.width / 2 + dir * 18, 'constant');
-        cam.y = setKey(cam.y, t, size.height / 2, 'constant');
+        const first = i === 0;
+        const last = i === shots.length - 1;
+        const from = t;
+        const to = t + len - 1 + (last ? 0 : fade);
+        assets[s.asset.id] = s.asset;
+        const x = Math.round((size.width - s.asset.width) / 2);
+        const y = Math.round((size.height - s.asset.height) / 2);
+        let boneId: string | null = null;
+        if (motion) {
+          // un os par plan : la caméra « pousse » vers le centre d'intérêt de la case
+          boneId = uid('bone');
+          const fx = x + (s.focus?.x ?? 0.5) * s.asset.width;
+          const fy = y + (s.focus?.y ?? 0.45) * s.asset.height;
+          bones.push({ id: boneId, name: `Mouvement plan ${i + 1}`, parentId: null, headX: fx, headY: fy, tailX: fx + 60, tailY: fy });
+          const pushIn = i % 3 !== 2;
+          const z0 = pushIn ? 1 : 1.12;
+          const z1 = pushIn ? 1.12 : 1;
+          const drift = (i % 2 ? -1 : 1) * Math.min(40, size.width * 0.02);
+          const tr = emptyTracks();
+          const k = (f: number, v: number) => ({ frame: f, value: v, interp: 'linear' as const });
+          // la case est déjà agrandie d'un peu pour couvrir l'image : le mouvement ne montre jamais le bord
+          tr.scaleX = [k(from, z0), k(to, z1)];
+          tr.scaleY = [k(from, z0), k(to, z1)];
+          tr.tx = [k(from, -drift / 2), k(to, drift / 2)];
+          tracks[boneId] = tr;
+        }
+        layers.push({ id: uid('layer'), name: `Plan ${i + 1}`, assetId: s.asset.id, x, y, boneId, visible: true, from, to, ...(first ? {} : { fade }) });
+        if (s.caption) {
+          assets[s.caption.id] = s.caption;
+          layers.push({
+            id: uid('layer'),
+            name: `Dialogue ${i + 1}`,
+            assetId: s.caption.id,
+            x: Math.round((size.width - s.caption.width) / 2),
+            y: Math.round(size.height - s.caption.height - size.height * 0.05),
+            boneId: null,
+            visible: true,
+            from: from + Math.min(4, len - 1),
+            to: t + len - 1,
+            fade: 3,
+          });
+        }
         t += len;
       });
-      return {
-        ...p,
-        settings: { ...p.settings, durationFrames: Math.max(1, t) },
-        assets: { ...p.assets, ...Object.fromEntries(shots.map((s) => [s.asset.id, s.asset])) },
-        layers,
-        camera: cam,
-      };
+      // les dialogues passent toujours devant les plans
+      layers.sort((a, b) => Number(a.name.startsWith('Dialogue')) - Number(b.name.startsWith('Dialogue')));
+      return { ...p, settings: { ...p.settings, durationFrames: Math.max(1, t) }, assets, layers, bones, tracks, camera: emptyCamera() };
     });
     set({ selectedLayerId: null, frame: 0 });
   },

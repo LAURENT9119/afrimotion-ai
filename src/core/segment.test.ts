@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { bestMaskIndex, logitsToMask, preprocess, toModelCoords } from './sam';
-import { closeMask, combineMasks, connectedComponents, detectPanels, emptyMask, floodSelect, maskArea, maskBounds, paintFill } from './segment';
+import { closeMask, combineMasks, connectedComponents, detectPanels, emptyMask, findCaption, floodSelect, maskArea, maskBounds, paintFill } from './segment';
 
 function rgbaImage(w: number, h: number, fill: (x: number, y: number) => [number, number, number, number]) {
   const d = new Uint8ClampedArray(w * h * 4);
@@ -97,5 +97,25 @@ describe('storyboard et couleur', () => {
     expect(img[shade]).toBeLessThan(160); // ombre gardée
     expect(img[shade + 1]).toBe(0);
     expect(Array.from(img.slice((3 * w + 20) * 4, (3 * w + 20) * 4 + 3))).toEqual([255, 255, 255]); // l'autre côté du trait est intact
+  });
+});
+
+describe('légendes du storyboard', () => {
+  it('trouve la ligne de dialogue sous une case', () => {
+    const w = 200, h = 140;
+    const img = rgbaImage(w, h, () => [0, 0, 0, 255]); // fond noir
+    for (let y = 10; y < 70; y++) for (let x = 20; x < 180; x++) img.set([240, 240, 240, 255], (y * w + x) * 4); // case blanche
+    for (let y = 80; y < 88; y++) for (let x = 60; x < 140; x++) if (x % 3) img.set([255, 255, 255, 255], (y * w + x) * 4); // texte blanc
+    const panel = { x: 20, y: 10, width: 160, height: 60 };
+    const c = findCaption(img, w, h, panel, [panel])!;
+    expect(c).not.toBeNull();
+    expect(c.y).toBeLessThanOrEqual(80);
+    expect(c.y + c.height).toBeGreaterThanOrEqual(88);
+    expect(c.x).toBeLessThanOrEqual(60);
+  });
+  it('rien sous une case sans texte', () => {
+    const w = 100, h = 100;
+    const img = rgbaImage(w, h, () => [255, 255, 255, 255]);
+    expect(findCaption(img, w, h, { x: 10, y: 10, width: 80, height: 40 }, [])).toBeNull();
   });
 });

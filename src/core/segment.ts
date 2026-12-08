@@ -487,3 +487,60 @@ export function cropPanels(source: Asset, panels: Panel[]): Asset[] {
     return { id: uid('asset'), name: `Plan ${i + 1}`, dataUrl: c.toDataURL('image/png'), width: p.width, height: p.height, origin: 'derived' as const };
   });
 }
+
+/**
+ * Légende d'une case (dialogue écrit sous l'image, comme « ...you should of... ») :
+ * zone d'écriture juste sous la case, avant la case suivante. null s'il n'y a rien.
+ */
+export function findCaption(rgba: Uint8ClampedArray | Uint8Array, w: number, h: number, panel: Panel, panels: Panel[]): Panel | null {
+  const y0 = panel.y + panel.height + 3;
+  const below = panels.filter((p) => p.y > panel.y + panel.height / 2 && p.x < panel.x + panel.width && p.x + p.width > panel.x).map((p) => p.y);
+  const y1 = Math.min(h, below.length ? Math.min(...below) - 3 : y0 + Math.round(panel.height * 0.25), y0 + Math.round(panel.height * 0.3));
+  if (y1 - y0 < 8) return null;
+  const x0 = panel.x;
+  const x1 = Math.min(w, panel.x + panel.width);
+  const lums: number[] = [];
+  for (let y = y0; y < y1; y += 3) for (let x = x0; x < x1; x += 3) lums.push(luminance(rgba, (y * w + x) * 4));
+  lums.sort((a, b) => a - b);
+  const bg = lums[Math.floor(lums.length / 2)];
+  let bx0 = x1, by0 = y1, bx1 = -1, by1 = -1, n = 0;
+  for (let y = y0; y < y1; y++)
+    for (let x = x0; x < x1; x++)
+      if (Math.abs(luminance(rgba, (y * w + x) * 4) - bg) > 70) {
+        n++;
+        if (x < bx0) bx0 = x;
+        if (x > bx1) bx1 = x;
+        if (y < by0) by0 = y;
+        if (y > by1) by1 = y;
+      }
+  if (n < 30 || bx1 < 0) return null;
+  // une légende est une ligne d'écriture : plus large que haute
+  if (bx1 - bx0 < (by1 - by0) * 1.5) return null;
+  const pad = Math.round(Math.max(6, (by1 - by0) * 0.4));
+  const cx0 = Math.max(0, bx0 - pad * 2), cy0 = Math.max(0, by0 - pad), cx1 = Math.min(w, bx1 + pad * 2), cy1 = Math.min(h, by1 + pad);
+  return { x: cx0, y: cy0, width: cx1 - cx0, height: cy1 - cy0 };
+}
+
+/**
+ * Centre d'intérêt d'une case (où pousser la caméra) : barycentre des zones les plus dessinées
+ * (beaucoup de traits fins : visages, mains), en coordonnées 0..1 de la case.
+ */
+export function interestPoint(rgba: Uint8ClampedArray | Uint8Array, w: number, panel: Panel): { x: number; y: number } {
+  const cell = Math.max(8, Math.round(panel.width / 24));
+  let sx = 0, sy = 0, sw = 0;
+  for (let cy = panel.y; cy + cell <= panel.y + panel.height; cy += cell)
+    for (let cx = panel.x; cx + cell <= panel.x + panel.width; cx += cell) {
+      let edges = 0;
+      for (let y = cy; y < cy + cell; y += 2)
+        for (let x = cx + 1; x < cx + cell; x += 2) edges += Math.abs(luminance(rgba, (y * w + x) * 4) - luminance(rgba, (y * w + x - 1) * 4)) > 40 ? 1 : 0;
+      const wgt = edges * edges;
+      sx += (cx + cell / 2) * wgt;
+      sy += (cy + cell / 2) * wgt;
+      sw += wgt;
+    }
+  if (!sw) return { x: 0.5, y: 0.45 };
+  const x = (sx / sw - panel.x) / panel.width;
+  const y = (sy / sw - panel.y) / panel.height;
+  // on reste près du centre : un mouvement doux, jamais hors de l'image
+  return { x: 0.5 + (x - 0.5) * 0.7, y: 0.5 + (y - 0.5) * 0.7 };
+}

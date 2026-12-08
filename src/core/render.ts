@@ -116,12 +116,14 @@ export function drawLayers(
   for (const layer of project.layers) {
     if (!layer.visible) continue;
     if (drawingFrame !== null && ((layer.from !== undefined && drawingFrame < layer.from) || (layer.to !== undefined && drawingFrame > layer.to))) continue;
-    withCam(layer.parallax, () => (lookActive(layer.look) ? drawWithLook(ctx, layer.look, (c) => drawLayer(layer, c)) : drawLayer(layer, ctx)));
+    const fa = layer.fade && drawingFrame !== null && layer.from !== undefined ? Math.max(0, Math.min(1, (drawingFrame - layer.from + 1) / (layer.fade + 1))) : 1;
+    if (fa <= 0) continue;
+    withCam(layer.parallax, () => (lookActive(layer.look) ? drawWithLook(ctx, layer.look, (c) => drawLayer(layer, c, alpha), fa) : drawLayer(layer, ctx, alpha * fa)));
   }
   for (const e of effects) if (e.front) withCam(1, () => drawEffect(ctx, e, frame!, project.settings.fps));
   return pose;
 
-  function drawLayer(layer: Project['layers'][number], ctx: CanvasRenderingContext2D) {
+  function drawLayer(layer: Project['layers'][number], ctx: CanvasRenderingContext2D, alpha: number) {
     const asset = project.assets[assetIdAt(layer, drawingFrame)];
     const img = asset && getImage(asset);
     if (!img) return;

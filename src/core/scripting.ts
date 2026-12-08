@@ -1,6 +1,8 @@
 import { cutPolygon, removeBackground, resizeAsset, trimAsset } from './cut';
 import { ensureImages, getImage } from './images';
 import { renderScene } from './render';
+import { AMBIANCES, DEFAULT_LOOK } from './look';
+import { animaticFromAsset } from '../ui/storyboard';
 import { getSam } from './sam';
 import * as segment from './segment';
 import { useEditor } from './store';
@@ -33,5 +35,8 @@ export function installScripting() {
       return c.toDataURL('image/png');
     },
     getSam,
+    animaticFromAsset,
+    AMBIANCES,
+    DEFAULT_LOOK,
   };
 }

@@ -91,6 +91,8 @@ export interface Layer {
   /** Visible seulement entre ces images (plans d'une animatique). */
   from?: number;
   to?: number;
+  /** Fondu d'entrée (images) au début de la plage : fondu enchaîné entre plans. */
+  fade?: number;
 }
 
 export interface LayerLook {
@@ -107,6 +109,10 @@ export interface LayerLook {
   shadowLength: number;
   shadowSkew: number;
   shadowBlur: number;
+  /** Ambiance couleur d'un croquis : le noir devient `dark`, le blanc devient `light` (0 = désactivé). */
+  toneDark?: string;
+  toneLight?: string;
+  toneAmount?: number;
 }
 
 export interface ProjectSettings {

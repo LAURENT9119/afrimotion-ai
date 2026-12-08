@@ -136,10 +136,14 @@ export function parseProject(text: string): Project {
               shadowLength: num(l.look.shadowLength ?? 0.35, `layers[${i}].look.shadowLength`, 0, 5),
               shadowSkew: num(l.look.shadowSkew ?? 0, `layers[${i}].look.shadowSkew`, -10, 10),
               shadowBlur: num(l.look.shadowBlur ?? 6, `layers[${i}].look.shadowBlur`, 0, 200),
+              ...(COLOR_RE.test(l.look.toneDark) && COLOR_RE.test(l.look.toneLight)
+                ? { toneDark: l.look.toneDark, toneLight: l.look.toneLight, toneAmount: num(l.look.toneAmount ?? 1, `layers[${i}].look.toneAmount`, 0, 1) }
+                : {}),
             },
           }
         : {}),
       ...(l.from !== undefined ? { from: Math.round(num(l.from, `layers[${i}].from`, 0, 1e6)) } : {}),
+      ...(l.fade !== undefined ? { fade: Math.round(num(l.fade, `layers[${i}].fade`, 0, 1000)) } : {}),
       ...(l.to !== undefined ? { to: Math.round(num(l.to, `layers[${i}].to`, 0, 1e6)) } : {}),
     });
   }
