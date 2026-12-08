@@ -65,6 +65,7 @@ export function parseProject(text: string): Project {
       fps: num(s.fps, 'settings.fps', 1, 120),
       durationFrames: Math.round(num(s.durationFrames, 'settings.durationFrames', 1, 100000)),
       background: str(s.background ?? '#ffffff', 'settings.background', 40),
+      motionBlur: s.motionBlur === undefined ? 0 : num(s.motionBlur, 'settings.motionBlur', 0, 1),
     },
     assets: {},
     layers: [],
@@ -114,6 +115,8 @@ export function parseProject(text: string): Project {
       boneId: typeof l.boneId === 'string' && boneIds.has(l.boneId) ? l.boneId : null,
       visible: l.visible !== false,
       deform: l.deform === 'mesh' ? 'mesh' : 'rigid',
+      drawings: Array.isArray(l.drawings) ? l.drawings.filter((id: unknown) => typeof id === 'string' && !!project.assets[id as string]) : [],
+      drawingKeys: keys(l.drawingKeys, `layers[${i}].drawingKeys`).map((k) => ({ ...k, value: Math.max(0, Math.round(k.value)), interp: 'constant' as const })),
       meshBones: Array.isArray(l.meshBones) ? l.meshBones.filter((id: unknown) => typeof id === 'string' && boneIds.has(id)) : [],
     });
   }

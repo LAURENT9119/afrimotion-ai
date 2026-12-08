@@ -78,6 +78,10 @@ export interface Layer {
   deform?: 'rigid' | 'mesh';
   /** Os qui déforment le maillage (mode maillage). */
   meshBones?: string[];
+  /** Dessins de remplacement (mains, bouches…) : la 1re entrée est le dessin de base. */
+  drawings?: string[];
+  /** Clés de choix du dessin (valeur = index dans `drawings`, toujours tenue). */
+  drawingKeys?: Keyframe[];
 }
 
 export interface ProjectSettings {
@@ -87,6 +91,8 @@ export interface ProjectSettings {
   fps: number;
   durationFrames: number;
   background: string; // couleur CSS ou 'transparent'
+  /** Flou de mouvement : part de l'image pendant laquelle l'obturateur est ouvert (0 = aucun, 0,5 = cinéma). */
+  motionBlur?: number;
 }
 
 export interface Project {

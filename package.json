@@ -12,6 +12,7 @@
     "typecheck": "tsc -b --noEmit"
   },
   "dependencies": {
+    "ag-psd": "^34.2.4",
     "fflate": "^0.8.4",
     "mp4-muxer": "^5.2.2",
     "react": "^19.3.1",

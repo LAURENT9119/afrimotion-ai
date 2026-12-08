@@ -82,5 +82,8 @@ describe('maillage', () => {
     const layer = { id: 'L', name: 'L', assetId: 'x', x: 0, y: -10, boneId: 'a', visible: true };
     expect(suggestMeshBones(q, layer, (x) => (x < 120 ? 255 : 0))).toEqual(['a']);
     expect(suggestMeshBones(q, layer, () => 255).sort()).toEqual(['a', 'b']);
+    // si une autre pièce est déjà liée à l'os b, il n'est pas proposé
+    q.layers = [{ id: 'M', name: 'M', assetId: 'y', x: 0, y: 0, boneId: 'b', visible: true }];
+    expect(suggestMeshBones(q, layer, () => 255)).toEqual(['a']);
   });
 });

@@ -144,7 +144,10 @@ export function suggestMeshBones(project: Project, layer: Layer, alpha: AlphaSam
       }
   };
   addChildren(bound.id, 2);
+  // un os qui porte déjà une autre pièce appartient à cette pièce (ex. bras, foulard)
+  const ownedElsewhere = new Set(project.layers.filter((l) => l.id !== layer.id && l.boneId).map((l) => l.boneId!));
   for (const id of near) {
+    if (ownedElsewhere.has(id)) continue;
     const b = project.bones.find((x) => x.id === id);
     if (b && onInk(b)) result.add(id);
   }

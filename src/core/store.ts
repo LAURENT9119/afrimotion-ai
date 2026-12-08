@@ -51,8 +51,12 @@ interface EditorState {
 
   // calques
   addImageLayers: (assets: Asset[]) => void;
+  /** Ajoute des pièces déjà positionnées (PSD) ; adapte le format du projet s'il est vide. */
+  addPositionedLayers: (doc: { width: number; height: number; parts: { asset: Asset; x: number; y: number; visible: boolean }[] }) => void;
   updateLayer: (id: string, patch: Partial<Layer>) => void;
   moveLayer: (id: string, dir: 1 | -1) => void;
+  addDrawings: (layerId: string, assets: Asset[]) => void;
+  setDrawingKey: (layerId: string, index: number) => void;
   deleteLayer: (id: string) => void;
   replaceLayerWithCut: (layerId: string, remainder: Asset, cut: Asset, cutX: number, cutY: number) => void;
 
@@ -153,8 +157,46 @@ export const useEditor = create<EditorState>((set, get) => ({
     });
     set({ selectedLayerId: lastId, selectedBoneId: null });
   },
+  addPositionedLayers: (doc) => {
+    get().commit((p) => {
+      const empty = p.layers.length === 0;
+      const settings = empty ? { ...p.settings, width: doc.width, height: doc.height } : p.settings;
+      const ox = empty ? 0 : Math.round((p.settings.width - doc.width) / 2);
+      const oy = empty ? 0 : Math.round((p.settings.height - doc.height) / 2);
+      const next = { ...p, settings, assets: { ...p.assets }, layers: [...p.layers] };
+      for (const part of doc.parts) {
+        next.assets[part.asset.id] = part.asset;
+        next.layers.push({
+          id: uid('layer'),
+          name: part.asset.name,
+          assetId: part.asset.id,
+          x: part.x + ox,
+          y: part.y + oy,
+          boneId: null,
+          visible: part.visible,
+        });
+      }
+      return next;
+    });
+    set({ selectedLayerId: null, selectedBoneId: null });
+  },
   updateLayer: (id, patch) =>
     get().commit((p) => ({ ...p, layers: p.layers.map((l) => (l.id === id ? { ...l, ...patch } : l)) })),
+  addDrawings: (layerId, assets) =>
+    get().commit((p) => ({
+      ...p,
+      assets: { ...p.assets, ...Object.fromEntries(assets.map((a) => [a.id, a])) },
+      layers: p.layers.map((l) =>
+        l.id === layerId ? { ...l, drawings: [...(l.drawings?.length ? l.drawings : [l.assetId]), ...assets.map((a) => a.id)] } : l,
+      ),
+    })),
+  setDrawingKey: (layerId, index) => {
+    const frame = get().frame;
+    get().commit((p) => ({
+      ...p,
+      layers: p.layers.map((l) => (l.id === layerId ? { ...l, drawingKeys: setKey(l.drawingKeys ?? [], frame, index, 'constant') } : l)),
+    }));
+  },
   moveLayer: (id, dir) =>
     get().commit((p) => {
       const i = p.layers.findIndex((l) => l.id === id);

@@ -1,4 +1,5 @@
 import { drawMeshGL } from './glmesh';
+import { evaluateTrack } from './interpolate';
 import { getAlphaSampler, getImage } from './images';
 import { apply, invert, multiply, type Mat } from './math2d';
 import { buildMesh, skinVertices, type Mesh } from './mesh';
@@ -7,8 +8,17 @@ import type { Bone, Layer, Project } from './types';
 
 const meshCache = new WeakMap<Bone[], Map<string, Mesh>>();
 
-export function meshFor(project: Project, layer: Layer): Mesh | null {
-  const asset = project.assets[layer.assetId];
+/** Dessin affiché par un calque à une image donnée (dessins de remplacement). */
+export function assetIdAt(layer: Layer, frame: number | null): string {
+  if (frame === null || !layer.drawings?.length || !layer.drawingKeys?.length) return layer.assetId;
+  // avant la première clé, on montre le dessin de base
+  if (frame < layer.drawingKeys[0].frame) return layer.assetId;
+  const idx = Math.round(evaluateTrack(layer.drawingKeys, frame));
+  return layer.drawings[idx] ?? layer.assetId;
+}
+
+export function meshFor(project: Project, layer: Layer, assetId = layer.assetId): Mesh | null {
+  const asset = project.assets[assetId];
   const ids = (layer.meshBones?.length ? layer.meshBones : layer.boneId ? [layer.boneId] : []).filter((id) =>
     project.bones.some((b) => b.id === id),
   );
@@ -75,17 +85,19 @@ export interface RenderOptions {
   view?: Mat;
   drawBackground?: boolean;
   onionFrames?: number[];
+  /** Applique le flou de mouvement réglé dans le projet (export et lecture). */
+  motionBlur?: boolean;
 }
 
 export function drawLayers(ctx: CanvasRenderingContext2D, project: Project, frame: number | null, alpha = 1) {
   const pose = computePose(project, frame);
   for (const layer of project.layers) {
     if (!layer.visible) continue;
-    const asset = project.assets[layer.assetId];
+    const asset = project.assets[assetIdAt(layer, frame)];
     const img = asset && getImage(asset);
     if (!img) continue;
     if (layer.deform === 'mesh') {
-      const mesh = meshFor(project, layer);
+      const mesh = meshFor(project, layer, asset.id);
       if (mesh) {
         const world = skinVertices(mesh, layer.x, layer.y, project, pose);
         if (!drawMeshGL(ctx, img, mesh, world, asset.width, asset.height, alpha)) {
@@ -108,6 +120,44 @@ export function drawLayers(ctx: CanvasRenderingContext2D, project: Project, fram
   return pose;
 }
 
+const BLUR_SAMPLES = 12;
+let blurCanvas: HTMLCanvasElement | null = null;
+
+/**
+ * Flou de mouvement : moyenne de plusieurs instants entre l'image précédente et l'image courante.
+ * Les parties immobiles restent nettes ; seuls les gestes rapides laissent une traînée.
+ */
+function drawBlurred(ctx: CanvasRenderingContext2D, project: Project, frame: number, shutter: number) {
+  blurCanvas ??= document.createElement('canvas');
+  const c = blurCanvas;
+  if (c.width !== ctx.canvas.width || c.height !== ctx.canvas.height) {
+    c.width = ctx.canvas.width;
+    c.height = ctx.canvas.height;
+  }
+  const bctx = c.getContext('2d')!;
+  // fond actuel (couleur ou transparence) copié pour que chaque échantillon soit complet
+  const base = document.createElement('canvas');
+  base.width = c.width;
+  base.height = c.height;
+  base.getContext('2d')!.drawImage(ctx.canvas, 0, 0);
+  const t = ctx.getTransform();
+  let pose = computePose(project, frame);
+  for (let i = 0; i < BLUR_SAMPLES; i++) {
+    const f = Math.max(0, frame - shutter * (1 - i / (BLUR_SAMPLES - 1)));
+    bctx.setTransform(1, 0, 0, 1, 0, 0);
+    bctx.clearRect(0, 0, c.width, c.height);
+    bctx.drawImage(base, 0, 0);
+    bctx.setTransform(t);
+    pose = drawLayers(bctx, project, f);
+    ctx.save();
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.globalAlpha = 1 / (i + 1);
+    ctx.drawImage(c, 0, 0);
+    ctx.restore();
+  }
+  return pose;
+}
+
 export function renderScene(ctx: CanvasRenderingContext2D, project: Project, opts: RenderOptions) {
   const { width, height, background } = project.settings;
   ctx.save();
@@ -117,7 +167,8 @@ export function renderScene(ctx: CanvasRenderingContext2D, project: Project, opt
     ctx.fillRect(0, 0, width, height);
   }
   for (const f of opts.onionFrames ?? []) drawLayers(ctx, project, f, 0.2);
-  const pose = drawLayers(ctx, project, opts.frame);
+  const shutter = opts.motionBlur ? project.settings.motionBlur ?? 0 : 0;
+  const pose = shutter > 0 && opts.frame !== null ? drawBlurred(ctx, project, opts.frame, shutter) : drawLayers(ctx, project, opts.frame);
 
   if (opts.selectedLayerId) {
     const layer = project.layers.find((l) => l.id === opts.selectedLayerId);

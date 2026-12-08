@@ -36,7 +36,7 @@ function wax(ctx: CanvasRenderingContext2D, w: number, h: number) {
 }
 
 export function demoProject(): Project {
-  const p = newProject({ name: 'Démo — saut et salut', durationFrames: 84, fps: 24, background: '#fdf6e3' });
+  const p = newProject({ name: 'Démo — saut et salut', durationFrames: 84, fps: 24, background: '#fdf6e3', motionBlur: 0.5 });
 
   const body = draw(220, 420, (ctx) => {
     ctx.fillStyle = SKIN;

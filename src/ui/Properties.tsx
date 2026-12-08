@@ -1,11 +1,12 @@
 import { useState } from 'react';
-import { getAlphaSampler } from '../core/images';
+import { getAlphaSampler, readImageFile } from '../core/images';
+import { evaluateTrack as evalKeys } from '../core/interpolate';
 import { evaluateTrack } from '../core/interpolate';
 import { suggestMeshBones } from '../core/mesh';
 import { PRESETS } from '../core/presets';
 import { boneLength, descendants } from '../core/rig';
 import { useEditor } from '../core/store';
-import type { Layer } from '../core/types';
+import { uid, type Layer } from '../core/types';
 
 function NumField({ label, value, onChange, step = 1, min, max }: { label: string; value: number; onChange: (v: number) => void; step?: number; min?: number; max?: number }) {
   return (
@@ -215,6 +216,39 @@ export function Properties() {
             <button onClick={() => s.moveLayer(layer.id, 1)} title="Passer devant">↑ Devant</button>
             <button onClick={() => s.moveLayer(layer.id, -1)} title="Passer derrière">↓ Derrière</button>
           </div>
+          <h4>Dessins de remplacement</h4>
+          <p className="hint">Pour changer de main, de bouche ou d’expression à une image donnée (comme en cut-out). Cliquez un dessin pour l’afficher à partir de l’image {frame + 1}.</p>
+          <div className="drawings">
+            {(layer.drawings?.length ? layer.drawings : [layer.assetId]).map((id, i) => {
+              const cur = layer.drawingKeys?.length && frame >= layer.drawingKeys[0].frame ? Math.round(evalKeys(layer.drawingKeys, frame)) : 0;
+              return (
+                <button key={id + i} className={`thumb ${cur === i ? 'active' : ''}`} title={project.assets[id]?.name} onClick={() => s.setDrawingKey(layer.id, i)} data-testid={`drawing-${i}`}>
+                  <img src={project.assets[id]?.dataUrl} alt={project.assets[id]?.name} />
+                  <span>{i + 1}</span>
+                </button>
+              );
+            })}
+            <label className="thumb add" title="Ajouter un dessin (même cadrage que le dessin de base)">
+              +
+              <input
+                type="file"
+                accept="image/png,image/jpeg,image/webp"
+                multiple
+                hidden
+                data-testid="add-drawing"
+                onChange={async (e) => {
+                  const files = Array.from(e.target.files ?? []);
+                  e.target.value = '';
+                  try {
+                    const assets = await Promise.all(files.map((f) => readImageFile(f, uid('asset'))));
+                    if (assets.length) s.addDrawings(layer.id, assets);
+                  } catch (err) {
+                    s.setStatus((err as Error).message, 'error');
+                  }
+                }}
+              />
+            </label>
+          </div>
           <p className="hint">
             Image : {project.assets[layer.assetId]?.width}×{project.assets[layer.assetId]?.height} px
             {project.assets[layer.assetId]?.origin === 'derived' ? ' · issue d’une découpe' : ''}
@@ -278,6 +312,11 @@ export function Properties() {
           </label>
           <NumField label="Durée (images)" value={st.durationFrames} min={1} onChange={(v) => s.updateSettings({ durationFrames: Math.round(Math.min(100000, Math.max(1, v))) })} />
         </div>
+        <label>
+          Flou de mouvement : {Math.round((st.motionBlur ?? 0) * 100)} %
+          <input type="range" min={0} max={1} step={0.05} value={st.motionBlur ?? 0} onChange={(e) => s.updateSettings({ motionBlur: Number(e.target.value) })} data-testid="motion-blur" />
+        </label>
+        <p className="hint">Appliqué à l’export (MP4 et PNG). 50 % donne un rendu proche du cinéma.</p>
         <label>
           Fond
           <span className="row">

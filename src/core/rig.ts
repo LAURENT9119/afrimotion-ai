@@ -55,7 +55,7 @@ export function computePose(project: Project, frame: number | null, extraRotDeg?
     visiting.add(bone.id);
     const rest = restWorld(bone);
     const pose = frame === null ? REST_POSE : bonePoseAt(project, bone.id, frame);
-    const extra = (extraRotDeg?.get(bone.id) ?? 0) + (springs?.get(bone.id)?.[frame as number] ?? 0);
+    const extra = (extraRotDeg?.get(bone.id) ?? 0) + sampleSpring(springs?.get(bone.id), frame);
     const parent = bone.parentId ? byId.get(bone.parentId) : undefined;
     let parentDelta: Mat = IDENTITY;
     if (parent) parentDelta = multiply(solve(parent), invert(restWorld(parent)));
@@ -70,6 +70,15 @@ export function computePose(project: Project, frame: number | null, extraRotDeg?
 
   project.bones.forEach(solve);
   return out;
+}
+
+/** Valeur du ressort à une image éventuellement fractionnaire (flou de mouvement). */
+function sampleSpring(arr: Float32Array | undefined, frame: number | null): number {
+  if (!arr || frame === null || !arr.length) return 0;
+  const f = Math.max(0, Math.min(arr.length - 1, frame));
+  const i = Math.floor(f);
+  const j = Math.min(arr.length - 1, i + 1);
+  return arr[i] + (arr[j] - arr[i]) * (f - i);
 }
 
 // ---------------------------------------------------------------------------
