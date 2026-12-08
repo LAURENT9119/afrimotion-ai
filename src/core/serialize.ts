@@ -7,6 +7,8 @@ export class ProjectFormatError extends Error {}
 const DATA_URL_RE = /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/;
 const MAX_DIM = 8192;
 
+const COLOR_RE = /^#[0-9a-f]{6}$/i;
+
 function num(v: unknown, field: string, min = -1e7, max = 1e7): number {
   if (typeof v !== 'number' || !Number.isFinite(v) || v < min || v > max) {
     throw new ProjectFormatError(`Champ invalide : ${field}`);
@@ -121,13 +123,28 @@ export function parseProject(text: string): Project {
       drawingKeys: keys(l.drawingKeys, `layers[${i}].drawingKeys`).map((k) => ({ ...k, value: Math.max(0, Math.round(k.value)), interp: 'constant' as const })),
       meshBones: Array.isArray(l.meshBones) ? l.meshBones.filter((id: unknown) => typeof id === 'string' && boneIds.has(id)) : [],
       ...(l.parallax !== undefined ? { parallax: num(l.parallax, `layers[${i}].parallax`, 0, 10) } : {}),
+      ...(l.look && typeof l.look === 'object'
+        ? {
+            look: {
+              tint: COLOR_RE.test(l.look.tint) ? l.look.tint : '#ffb070',
+              tintAmount: num(l.look.tintAmount ?? 0, `layers[${i}].look.tintAmount`, 0, 1),
+              rimColor: COLOR_RE.test(l.look.rimColor) ? l.look.rimColor : '#ffd28a',
+              rimWidth: num(l.look.rimWidth ?? 0, `layers[${i}].look.rimWidth`, 0, 100),
+              rimAngle: num(l.look.rimAngle ?? -30, `layers[${i}].look.rimAngle`, -360, 360),
+              shadow: num(l.look.shadow ?? 0, `layers[${i}].look.shadow`, 0, 1),
+              shadowGround: num(l.look.shadowGround ?? 0, `layers[${i}].look.shadowGround`),
+              shadowLength: num(l.look.shadowLength ?? 0.35, `layers[${i}].look.shadowLength`, 0, 5),
+              shadowSkew: num(l.look.shadowSkew ?? 0, `layers[${i}].look.shadowSkew`, -10, 10),
+              shadowBlur: num(l.look.shadowBlur ?? 6, `layers[${i}].look.shadowBlur`, 0, 200),
+            },
+          }
+        : {}),
       ...(l.from !== undefined ? { from: Math.round(num(l.from, `layers[${i}].from`, 0, 1e6)) } : {}),
       ...(l.to !== undefined ? { to: Math.round(num(l.to, `layers[${i}].to`, 0, 1e6)) } : {}),
     });
   }
 
   const KINDS: EffectKind[] = ['rain', 'dust', 'explosion', 'water', 'wind'];
-  const COLOR_RE = /^#[0-9a-f]{6}$/i;
   project.effects = (Array.isArray(raw.effects) ? raw.effects : []).map((e: any, i: number): Effect => {
     if (!KINDS.includes(e?.kind)) throw new ProjectFormatError(`Effet ${i + 1} inconnu.`);
     return {

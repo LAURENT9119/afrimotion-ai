@@ -9,6 +9,7 @@ import { removeBackground, resizeAsset, trimAsset } from '../core/cut';
 import { evaluateTrack as evalKeys } from '../core/interpolate';
 import { evaluateTrack } from '../core/interpolate';
 import { suggestMeshBones } from '../core/mesh';
+import { DEFAULT_LOOK } from '../core/look';
 import { PRESETS } from '../core/presets';
 import { boneLength, descendants } from '../core/rig';
 import { useEditor } from '../core/store';
@@ -238,6 +239,38 @@ export function Properties() {
             <button onClick={() => s.moveLayer(layer.id, 1)} title="Passer devant">↑ Devant</button>
             <button onClick={() => s.moveLayer(layer.id, -1)} title="Passer derrière">↓ Derrière</button>
           </div>
+          <h4>Lumière et ombre</h4>
+          {(() => {
+            const asset0 = project.assets[layer.assetId];
+            const look = layer.look ?? { ...DEFAULT_LOOK, shadowGround: Math.round(layer.y + (asset0?.height ?? 0)) };
+            const setLook = (patch: Partial<typeof look>) => s.updateLayer(layer.id, { look: { ...look, ...patch } });
+            return (
+              <>
+                <div className="row">
+                  <label>
+                    Teinte
+                    <input type="color" value={look.tint} onChange={(e) => setLook({ tint: e.target.value })} />
+                  </label>
+                  <NumField label="Force" value={look.tintAmount} step={0.05} min={0} max={1} onChange={(v) => setLook({ tintAmount: Math.min(1, Math.max(0, v)) })} />
+                </div>
+                <div className="row">
+                  <label>
+                    Liseré
+                    <input type="color" value={look.rimColor} onChange={(e) => setLook({ rimColor: e.target.value })} />
+                  </label>
+                  <NumField label="Largeur px" value={look.rimWidth} min={0} max={100} onChange={(v) => setLook({ rimWidth: Math.max(0, v) })} />
+                  <NumField label="Lumière °" value={look.rimAngle} step={5} onChange={(v) => setLook({ rimAngle: v })} />
+                </div>
+                <div className="row">
+                  <NumField label="Ombre" value={look.shadow} step={0.05} min={0} max={1} onChange={(v) => setLook({ shadow: Math.min(1, Math.max(0, v)) })} />
+                  <NumField label="Sol (y)" value={look.shadowGround} onChange={(v) => setLook({ shadowGround: v })} />
+                  <NumField label="Longueur" value={look.shadowLength} step={0.05} min={0} max={5} onChange={(v) => setLook({ shadowLength: v })} />
+                  <NumField label="Pente" value={look.shadowSkew} step={0.1} onChange={(v) => setLook({ shadowSkew: v })} />
+                  <NumField label="Flou" value={look.shadowBlur} min={0} onChange={(v) => setLook({ shadowBlur: Math.max(0, v) })} />
+                </div>
+              </>
+            );
+          })()}
           <h4>Préparer l’image (planche scannée)</h4>
           <div className="row">
             <label>

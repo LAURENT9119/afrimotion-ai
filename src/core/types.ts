@@ -86,9 +86,27 @@ export interface Layer {
   drawingKeys?: Keyframe[];
   /** Profondeur pour la caméra : 1 = plan des personnages, 0 = fixe (ciel), >1 = premier plan. */
   parallax?: number;
+  /** Lumière et ombre : fondre un personnage dans la lumière du décor. */
+  look?: LayerLook;
   /** Visible seulement entre ces images (plans d'une animatique). */
   from?: number;
   to?: number;
+}
+
+export interface LayerLook {
+  /** Teinte de la lumière ambiante (ex. orangé du coucher de soleil) et sa force 0..1. */
+  tint: string;
+  tintAmount: number;
+  /** Liseré de lumière : couleur, largeur (px) et direction d'où vient la lumière (degrés, 0 = droite, -90 = haut). */
+  rimColor: string;
+  rimWidth: number;
+  rimAngle: number;
+  /** Ombre portée au sol : opacité 0..1 (0 = aucune), ligne du sol (y projet), longueur et inclinaison, flou (px). */
+  shadow: number;
+  shadowGround: number;
+  shadowLength: number;
+  shadowSkew: number;
+  shadowBlur: number;
 }
 
 export interface ProjectSettings {

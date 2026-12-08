@@ -1,4 +1,5 @@
 import { getImage } from './images';
+import { dilate } from './segment';
 import { uid, type Asset } from './types';
 
 /**
@@ -138,17 +139,22 @@ export function removeBackground(source: Asset, tolerance = 0.12, seeds?: [numbe
     if (y < h - 1) stack.push(p + w);
   }
   let count = 0;
+  for (let p = 0; p < w * h; p++) if (removed[p]) {
+    d[p * 4 + 3] = 0;
+    count++;
+  }
+  // bord : le trait anti-aliasé est mêlé au papier. On « démélange » la couleur du fond
+  // (clé par différence de couleur) sur 2 px pour éviter le liseré blanc autour du personnage.
+  const near2 = dilate({ width: w, height: h, data: removed }, 2).data;
+  const edgeTol = Math.max(tol * 3, 120);
   for (let p = 0; p < w * h; p++) {
-    if (removed[p]) {
-      d[p * 4 + 3] = 0;
-      count++;
-    } else {
-      // bord adouci : pixel opaque voisin d'un pixel retiré
-      const x = p % w;
-      const y = (p - x) / w;
-      const nb = (x > 0 && removed[p - 1]) || (x < w - 1 && removed[p + 1]) || (y > 0 && removed[p - w]) || (y < h - 1 && removed[p + w]);
-      if (nb) d[p * 4 + 3] = Math.round(d[p * 4 + 3] * 0.55);
-    }
+    if (removed[p] || !near2[p]) continue;
+    const i = p * 4;
+    const diff = Math.abs(d[i] - ref[0]) + Math.abs(d[i + 1] - ref[1]) + Math.abs(d[i + 2] - ref[2]);
+    const t = Math.max(0, Math.min(0.95, 1 - diff / edgeTol)); // part de papier dans ce pixel
+    if (t <= 0) continue;
+    for (let c = 0; c < 3; c++) d[i + c] = Math.max(0, Math.min(255, Math.round((d[i + c] - t * ref[c]) / (1 - t))));
+    d[i + 3] = Math.round(d[i + 3] * (1 - t));
   }
   if (!count) throw new Error('Aucun pixel de fond trouvé : augmentez la tolérance ou cliquez sur le fond.');
   ctx.putImageData(im, 0, 0);

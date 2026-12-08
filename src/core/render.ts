@@ -1,4 +1,5 @@
 import { cameraMatrix, hasCamera } from './camera';
+import { drawWithLook, lookActive } from './look';
 import { drawEffect } from './effects';
 import { drawMeshGL } from './glmesh';
 import { evaluateTrack } from './interpolate';
@@ -115,12 +116,12 @@ export function drawLayers(
   for (const layer of project.layers) {
     if (!layer.visible) continue;
     if (drawingFrame !== null && ((layer.from !== undefined && drawingFrame < layer.from) || (layer.to !== undefined && drawingFrame > layer.to))) continue;
-    withCam(layer.parallax, () => drawLayer(layer));
+    withCam(layer.parallax, () => (lookActive(layer.look) ? drawWithLook(ctx, layer.look, (c) => drawLayer(layer, c)) : drawLayer(layer, ctx)));
   }
   for (const e of effects) if (e.front) withCam(1, () => drawEffect(ctx, e, frame!, project.settings.fps));
   return pose;
 
-  function drawLayer(layer: Project['layers'][number]) {
+  function drawLayer(layer: Project['layers'][number], ctx: CanvasRenderingContext2D) {
     const asset = project.assets[assetIdAt(layer, drawingFrame)];
     const img = asset && getImage(asset);
     if (!img) return;
