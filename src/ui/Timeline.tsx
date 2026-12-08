@@ -101,6 +101,9 @@ export function Timeline() {
         <label className="inline">
           <input type="checkbox" checked={s.onionSkin} onChange={(e) => s.setOnionSkin(e.target.checked)} /> Pelure d’oignon
         </label>
+        <label title="Voir l’image telle qu’elle sera exportée (travelling, zoom, parallaxe)">
+          <input type="checkbox" checked={s.cameraView} onChange={(e) => s.setCameraView(e.target.checked)} data-testid="camera-view" /> Vue caméra
+        </label>
       </div>
       <div
         className="ruler"

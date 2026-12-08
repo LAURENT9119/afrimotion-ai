@@ -1,3 +1,4 @@
+import { CAMERA_PROPS, emptyCamera } from './camera';
 import type { Effect, EffectKind } from './effects';
 import { INTERPS, PROJECT_FORMAT_VERSION, TRACK_PROPS, emptyTracks, type Keyframe, type Project, type SpringSettings } from './types';
 
@@ -119,6 +120,7 @@ export function parseProject(text: string): Project {
       drawings: Array.isArray(l.drawings) ? l.drawings.filter((id: unknown) => typeof id === 'string' && !!project.assets[id as string]) : [],
       drawingKeys: keys(l.drawingKeys, `layers[${i}].drawingKeys`).map((k) => ({ ...k, value: Math.max(0, Math.round(k.value)), interp: 'constant' as const })),
       meshBones: Array.isArray(l.meshBones) ? l.meshBones.filter((id: unknown) => typeof id === 'string' && boneIds.has(id)) : [],
+      ...(l.parallax !== undefined ? { parallax: num(l.parallax, `layers[${i}].parallax`, 0, 10) } : {}),
     });
   }
 
@@ -156,6 +158,12 @@ export function parseProject(text: string): Project {
     for (const [lid, v] of Object.entries<any>(p?.drawings ?? {})) if (layerIds.has(lid)) drawings[lid] = Math.max(0, Math.round(num(v, `poses[${i}].drawings`, 0, 1000)));
     return { id: str(p.id, `poses[${i}].id`, 100), name: str(p.name ?? `Pose ${i + 1}`, `poses[${i}].name`), bones, drawings };
   });
+
+  if (raw.camera && typeof raw.camera === 'object') {
+    const cam = emptyCamera();
+    for (const prop of CAMERA_PROPS) cam[prop] = keys(raw.camera[prop], `camera.${prop}`);
+    project.camera = cam;
+  }
 
   if (raw.audio) {
     const a = raw.audio;

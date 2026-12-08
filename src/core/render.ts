@@ -1,3 +1,4 @@
+import { cameraMatrix, hasCamera } from './camera';
 import { drawEffect } from './effects';
 import { drawMeshGL } from './glmesh';
 import { evaluateTrack } from './interpolate';
@@ -88,17 +89,40 @@ export interface RenderOptions {
   onionFrames?: number[];
   /** Applique le flou de mouvement réglé dans le projet (export et lecture). */
   motionBlur?: boolean;
+  /** Rend la scène à travers la caméra animée (export, « vue caméra »). */
+  camera?: boolean;
 }
 
-export function drawLayers(ctx: CanvasRenderingContext2D, project: Project, frame: number | null, alpha = 1, drawingFrame: number | null = frame) {
+export function drawLayers(
+  ctx: CanvasRenderingContext2D,
+  project: Project,
+  frame: number | null,
+  alpha = 1,
+  drawingFrame: number | null = frame,
+  camera = false,
+) {
   const pose = computePose(project, frame);
+  const useCam = camera && frame !== null && hasCamera(project);
+  const withCam = (parallax: number | undefined, draw: () => void) => {
+    if (!useCam) return draw();
+    ctx.save();
+    ctx.transform(...cameraMatrix(project, frame!, parallax ?? 1));
+    draw();
+    ctx.restore();
+  };
   const effects = frame === null || alpha < 1 ? [] : project.effects ?? [];
-  for (const e of effects) if (!e.front) drawEffect(ctx, e, frame!, project.settings.fps);
+  for (const e of effects) if (!e.front) withCam(1, () => drawEffect(ctx, e, frame!, project.settings.fps));
   for (const layer of project.layers) {
     if (!layer.visible) continue;
+    withCam(layer.parallax, () => drawLayer(layer));
+  }
+  for (const e of effects) if (e.front) withCam(1, () => drawEffect(ctx, e, frame!, project.settings.fps));
+  return pose;
+
+  function drawLayer(layer: Project['layers'][number]) {
     const asset = project.assets[assetIdAt(layer, drawingFrame)];
     const img = asset && getImage(asset);
-    if (!img) continue;
+    if (!img) return;
     if (layer.deform === 'mesh') {
       const mesh = meshFor(project, layer, asset.id);
       if (mesh) {
@@ -110,7 +134,7 @@ export function drawLayers(ctx: CanvasRenderingContext2D, project: Project, fram
           drawMesh(ctx, img, mesh, world, asset.width, asset.height);
           ctx.restore();
         }
-        continue;
+        return;
       }
     }
     const m = layerTransform(project, layer.id, pose);
@@ -120,9 +144,8 @@ export function drawLayers(ctx: CanvasRenderingContext2D, project: Project, fram
     ctx.drawImage(img, 0, 0);
     ctx.restore();
   }
-  for (const e of effects) if (e.front) drawEffect(ctx, e, frame!, project.settings.fps);
-  return pose;
 }
+
 
 const BLUR_SAMPLES = 12;
 let blurCanvas: HTMLCanvasElement | null = null;
@@ -131,7 +154,7 @@ let blurCanvas: HTMLCanvasElement | null = null;
  * Flou de mouvement : moyenne de plusieurs instants entre l'image précédente et l'image courante.
  * Les parties immobiles restent nettes ; seuls les gestes rapides laissent une traînée.
  */
-function drawBlurred(ctx: CanvasRenderingContext2D, project: Project, frame: number, shutter: number) {
+function drawBlurred(ctx: CanvasRenderingContext2D, project: Project, frame: number, shutter: number, camera: boolean) {
   blurCanvas ??= document.createElement('canvas');
   const c = blurCanvas;
   if (c.width !== ctx.canvas.width || c.height !== ctx.canvas.height) {
@@ -153,7 +176,7 @@ function drawBlurred(ctx: CanvasRenderingContext2D, project: Project, frame: num
     bctx.drawImage(base, 0, 0);
     bctx.setTransform(t);
     // les dessins de remplacement ne se fondent pas entre eux : on garde celui de l'image
-    pose = drawLayers(bctx, project, f, 1, frame);
+    pose = drawLayers(bctx, project, f, 1, frame, camera);
     ctx.save();
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.globalAlpha = 1 / (i + 1);
@@ -173,7 +196,7 @@ export function renderScene(ctx: CanvasRenderingContext2D, project: Project, opt
   }
   for (const f of opts.onionFrames ?? []) drawLayers(ctx, project, f, 0.2);
   const shutter = opts.motionBlur ? project.settings.motionBlur ?? 0 : 0;
-  const pose = shutter > 0 && opts.frame !== null ? drawBlurred(ctx, project, opts.frame, shutter) : drawLayers(ctx, project, opts.frame);
+  const pose = shutter > 0 && opts.frame !== null ? drawBlurred(ctx, project, opts.frame, shutter, !!opts.camera) : drawLayers(ctx, project, opts.frame, 1, opts.frame, !!opts.camera);
 
   if (opts.selectedLayerId) {
     const layer = project.layers.find((l) => l.id === opts.selectedLayerId);

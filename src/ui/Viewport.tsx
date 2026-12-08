@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { cameraMatrix, hasCamera } from '../core/camera';
 import { cutPolygon, isOpaqueAt } from '../core/cut';
 import { effectBounds } from '../core/effects';
 import { onImagesLoaded } from '../core/images';
@@ -39,7 +40,7 @@ export function Viewport() {
   const fitted = useRef<string>('');
 
   const s = useEditor();
-  const { project, frame, tool, selectedBoneId, selectedLayerId, onionSkin } = s;
+  const { project, frame, tool, selectedBoneId, selectedLayerId, onionSkin, cameraView } = s;
   const rigMode = tool === 'bone' || tool === 'lasso';
   const viewMat: Mat = [view.zoom, 0, 0, view.zoom, view.x, view.y];
 
@@ -90,9 +91,10 @@ export function Viewport() {
     const onion = onionSkin && !rigMode ? [frame - 2, frame + 2].filter((f) => f >= 0 && f < project.settings.durationFrames) : [];
     renderScene(ctx, project, {
       frame: rigMode ? null : frame,
-      showBones: true,
+      showBones: !(cameraView && !rigMode),
       selectedBoneId,
-      selectedLayerId,
+      selectedLayerId: cameraView && !rigMode ? null : selectedLayerId,
+      camera: cameraView && !rigMode,
       view: v,
       onionFrames: onion,
     });
@@ -112,6 +114,22 @@ export function Viewport() {
     ctx.strokeStyle = '#71717a';
     ctx.lineWidth = 1 / view.zoom;
     ctx.strokeRect(0, 0, project.settings.width, project.settings.height);
+    // cadre de la caméra animée (hors vue caméra)
+    if (!cameraView && !rigMode && hasCamera(project)) {
+      const inv = invert(cameraMatrix(project, frame, 1));
+      const W = project.settings.width;
+      const H = project.settings.height;
+      const pts = [[0, 0], [W, 0], [W, H], [0, H]].map(([x, y]) => apply(inv, x, y));
+      ctx.save();
+      ctx.strokeStyle = '#facc15';
+      ctx.lineWidth = 2 / view.zoom;
+      ctx.setLineDash([10 / view.zoom, 6 / view.zoom]);
+      ctx.beginPath();
+      pts.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)));
+      ctx.closePath();
+      ctx.stroke();
+      ctx.restore();
+    }
     // os en cours de création
     if (drag?.kind === 'newBone') {
       ctx.strokeStyle = '#ea580c';
