@@ -157,6 +157,18 @@ export function parseProject(text: string): Project {
     return { id: str(p.id, `poses[${i}].id`, 100), name: str(p.name ?? `Pose ${i + 1}`, `poses[${i}].name`), bones, drawings };
   });
 
+  if (raw.audio) {
+    const a = raw.audio;
+    const dataUrl = str(a.dataUrl, 'audio.dataUrl', 200_000_000);
+    if (!/^data:audio\/[a-z0-9.+-]+;base64,[A-Za-z0-9+/=]+$/i.test(dataUrl)) throw new ProjectFormatError('Piste audio invalide.');
+    project.audio = {
+      name: str(a.name ?? 'Son', 'audio.name'),
+      dataUrl,
+      offsetFrame: Math.round(num(a.offsetFrame ?? 0, 'audio.offsetFrame', -1e6, 1e6)),
+      duration: num(a.duration ?? 0, 'audio.duration', 0, 1e6),
+    };
+  } else project.audio = null;
+
   for (const [id, t] of Object.entries<any>(raw.tracks ?? {})) {
     if (!boneIds.has(id)) continue;
     const tr = emptyTracks();

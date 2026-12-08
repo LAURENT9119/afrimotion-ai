@@ -43,6 +43,7 @@ L'objectif : garder les mêmes dessins et le même découpage que l'animation cu
 | Cut-out | **Import PSD** avec calques à leur place ; **dessins de remplacement** (mains, bouches) choisis image par image |
 | Gestes rapides | **Flou de mouvement** à l'export |
 | Visage et émotions | **Bibliothèque d'expressions** : enregistrer la pose du visage (sourcils, paupières, bouche de remplacement) et la rappeler à n'importe quelle image, avec la courbe de transition voulue ; **clignement** automatique |
+| Dialogue | **Synchro labiale** : importer un WAV/MP3, l'analyse locale de la voix (énergie, timbre) pose les bouches de remplacement image par image (repos, fermée, entrouverte, ouverte, étirée, arrondie), quelle que soit la langue ; son joué pendant la lecture, forme d'onde dans la timeline, son inclus dans l'export MP4 |
 | Effets | **Pluie** (éclaboussures au sol), **poussière** d'impact, **explosion** (éclair, boule de feu, fumée, étincelles), **eau** (vagues, écume, reflets), **vent** (traits visibles + force qui fait flotter les os ressort) |
 
 Le bouton **Démo émotions** montre six émotions enchaînées (neutre, joie, surprise, tristesse, colère, peur) sous le vent, avec mer, pluie, explosion et poussière.

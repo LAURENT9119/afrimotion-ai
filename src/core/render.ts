@@ -90,13 +90,13 @@ export interface RenderOptions {
   motionBlur?: boolean;
 }
 
-export function drawLayers(ctx: CanvasRenderingContext2D, project: Project, frame: number | null, alpha = 1) {
+export function drawLayers(ctx: CanvasRenderingContext2D, project: Project, frame: number | null, alpha = 1, drawingFrame: number | null = frame) {
   const pose = computePose(project, frame);
   const effects = frame === null || alpha < 1 ? [] : project.effects ?? [];
   for (const e of effects) if (!e.front) drawEffect(ctx, e, frame!, project.settings.fps);
   for (const layer of project.layers) {
     if (!layer.visible) continue;
-    const asset = project.assets[assetIdAt(layer, frame)];
+    const asset = project.assets[assetIdAt(layer, drawingFrame)];
     const img = asset && getImage(asset);
     if (!img) continue;
     if (layer.deform === 'mesh') {
@@ -152,7 +152,8 @@ function drawBlurred(ctx: CanvasRenderingContext2D, project: Project, frame: num
     bctx.clearRect(0, 0, c.width, c.height);
     bctx.drawImage(base, 0, 0);
     bctx.setTransform(t);
-    pose = drawLayers(bctx, project, f);
+    // les dessins de remplacement ne se fondent pas entre eux : on garde celui de l'image
+    pose = drawLayers(bctx, project, f, 1, frame);
     ctx.save();
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.globalAlpha = 1 / (i + 1);

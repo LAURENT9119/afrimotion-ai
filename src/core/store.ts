@@ -14,6 +14,7 @@ import {
   type Keyframe,
   type Layer,
   type Pose,
+  type ProjectAudio,
   type Project,
   type ProjectSettings,
   type TrackProp,
@@ -79,6 +80,12 @@ interface EditorState {
   updateEffect: (id: string, patch: Partial<Effect>) => void;
   deleteEffect: (id: string) => void;
   selectEffect: (id: string | null) => void;
+
+  // son et synchro labiale
+  setAudio: (audio: ProjectAudio | null) => void;
+  updateAudio: (patch: Partial<ProjectAudio>) => void;
+  /** Remplace les clés de dessin du calque entre `from` et `to` par celles fournies. */
+  replaceDrawingKeys: (layerId: string, from: number, to: number, keys: { frame: number; index: number }[]) => void;
 
   // expressions / poses
   savePose: (name: string, rootBoneId: string) => void;
@@ -320,6 +327,19 @@ export const useEditor = create<EditorState>((set, get) => ({
     if (get().selectedEffectId === id) set({ selectedEffectId: null });
   },
   selectEffect: (id) => set({ selectedEffectId: id, ...(id ? { selectedBoneId: null, selectedLayerId: null } : {}) }),
+
+  setAudio: (audio) => get().commit((p) => ({ ...p, audio })),
+  updateAudio: (patch) => get().commit((p) => (p.audio ? { ...p, audio: { ...p.audio, ...patch } } : p)),
+  replaceDrawingKeys: (layerId, from, to, keys) =>
+    get().commit((p) => ({
+      ...p,
+      layers: p.layers.map((l) => {
+        if (l.id !== layerId) return l;
+        const kept = (l.drawingKeys ?? []).filter((k) => k.frame < from || k.frame > to);
+        const added = keys.filter((k) => k.frame >= from && k.frame <= to).map((k) => ({ frame: k.frame, value: k.index, interp: 'constant' as const }));
+        return { ...l, drawingKeys: [...kept, ...added].sort((a, b) => a.frame - b.frame) };
+      }),
+    })),
 
   savePose: (name, rootBoneId) => {
     const { project, frame } = get();

@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { EffectsPanel } from './EffectsPanel';
+import { LipSyncPanel } from './LipSyncPanel';
 import { PosesPanel } from './PosesPanel';
 import { getAlphaSampler, readImageFile } from '../core/images';
 import { evaluateTrack as evalKeys } from '../core/interpolate';
@@ -260,6 +261,7 @@ export function Properties() {
       )}
 
       <PosesPanel />
+      <LipSyncPanel />
       <EffectsPanel />
 
       <section>

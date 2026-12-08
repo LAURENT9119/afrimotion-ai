@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react';
 import { readImageFile } from '../core/images';
+import { isAudioFile, readAudioFile } from '../core/audio';
 import { readPsdFile } from '../core/psd';
 import { demoEmotions, demoProject } from '../core/demo';
 import { parseProject, serializeProject } from '../core/serialize';
@@ -26,6 +27,16 @@ export function TopBar() {
     if (!files.length) return;
     const assets = [];
     for (const f of files) {
+      if (isAudioFile(f)) {
+        try {
+          const audio = await readAudioFile(f);
+          s.setAudio(audio);
+          s.setStatus(`Son « ${f.name} » ajouté (${audio.duration.toFixed(1)} s). Réglez la synchro labiale dans le panneau.`);
+        } catch (e) {
+          s.setStatus(`${f.name} : ${(e as Error).message}`, 'error');
+        }
+        continue;
+      }
       if (/\.psd$/i.test(f.name) || f.type === 'image/vnd.adobe.photoshop') {
         try {
           const doc = await readPsdFile(f);
@@ -95,7 +106,7 @@ export function TopBar() {
         </button>
       </div>
       <div className="group">
-        <button className="primary" onClick={() => imgInput.current?.click()}>Importer (PNG, JPEG, PSD)</button>
+        <button className="primary" onClick={() => imgInput.current?.click()}>Importer (image, PSD, son)</button>
       </div>
       <div className="group tools">
         {TOOLS.map((t) => (
@@ -115,7 +126,7 @@ export function TopBar() {
         </button>
         <button disabled={!!busy} onClick={() => runExport('png')}>Export PNG</button>
       </div>
-      <input ref={imgInput} type="file" accept="image/png,image/jpeg,image/webp,.psd,image/vnd.adobe.photoshop" multiple hidden onChange={(e) => {
+      <input ref={imgInput} type="file" accept="image/png,image/jpeg,image/webp,.psd,image/vnd.adobe.photoshop,audio/*,.wav,.mp3,.ogg,.flac,.m4a" multiple hidden onChange={(e) => {
           // copier la liste avant de vider le champ (la FileList est vivante)
           const files = Array.from(e.target.files ?? []);
           e.target.value = '';
